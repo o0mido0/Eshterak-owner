@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اشتراكي · المالك</title>
+<style>
+:root{--g:#4c1d95;--g2:#7c3aed;--bg:#f1f5f4;--t:#0f172a;--m:#64748b;--r:#dc2626;--o:#d97706;--ok:#16a34a}
+*{box-sizing:border-box;margin:0;font-family:Tahoma,"Segoe UI",Arial,sans-serif}
+body{background:#cbd5d1;color:var(--t);display:flex;justify-content:center}
+#app{width:100%;max-width:430px;min-height:100vh;background:var(--bg);position:relative;padding-bottom:78px}
+header{background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;padding:18px 16px 22px;border-radius:0 0 22px 22px}
+header h1{font-size:20px}header p{font-size:13px;opacity:.9;margin-top:4px}
+main{padding:14px}
+.card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0001}
+.card h3{font-size:15px;margin-bottom:8px}
+.big{font-size:44px;font-weight:700;line-height:1}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;color:#fff}
+.b-ok{background:var(--ok)}.b-warn{background:var(--o)}.b-bad{background:var(--r)}.b-wait{background:#2563eb}
+.bar{height:10px;background:#e2e8f0;border-radius:9px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--g2)}
+button,.btn{border:0;background:var(--g);color:#fff;padding:13px;border-radius:12px;font-size:16px;width:100%;cursor:pointer;font-weight:700}
+button.sec{background:#e2e8f0;color:var(--t)}button.red{background:var(--r)}button.sm{width:auto;padding:8px 14px;font-size:14px}
+input,select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;margin:6px 0 10px;background:#fff}
+label{font-size:13px;color:var(--m)}
+.plan{border:2px solid #e2e8f0;border-radius:14px;padding:12px;margin-bottom:8px;display:flex;justify-content:space-between;cursor:pointer;background:#fff}
+.plan.sel{border-color:var(--g);background:#f5f3ff}
+nav{position:fixed;bottom:0;width:100%;max-width:430px;background:#fff;display:flex;border-top:1px solid #e2e8f0}
+nav a{flex:1;text-align:center;padding:10px 0 12px;font-size:12px;color:var(--m);cursor:pointer}
+nav a b{display:block;font-size:20px}nav a.on{color:var(--g);font-weight:700}
+.note{background:#fef3c7;color:#78350f;border-radius:10px;padding:10px;font-size:12.5px;margin-bottom:12px;line-height:1.6}
+.pay{background:#f5f3ff;border:1px dashed var(--g);border-radius:12px;padding:12px;margin:8px 0;font-size:15px}
+.pay .v{font-size:19px;font-weight:700;direction:ltr;text-align:right;display:block;margin-top:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lg{font-size:13px;color:var(--g);font-weight:700;margin:12px 0 6px}
+.match{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:14px}
+.match:last-child{border:0}.match .tm{width:56px;color:var(--m);font-size:13px}.match .tn{flex:1}.match .sc{font-weight:700;min-width:44px;text-align:center}
+.live{color:var(--r);font-weight:700;font-size:12px}
+.req{border-bottom:1px solid #f1f5f9;padding:10px 0}.req:last-child{border:0}
+.sub{font-size:12.5px;color:var(--m)}
+.shot{width:100%;max-height:90px;object-fit:cover;border-radius:8px;margin-top:6px;background:#e2e8f0;display:block}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{padding:9px;font-size:14px}
+.ann{background:#ede9fe;color:#4c1d95;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:700;font-size:14px;line-height:1.7}.disc{background:#dc2626;color:#fff;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700}a.wa{background:#16a34a;text-decoration:none;display:inline-block;color:#fff;border-radius:12px}textarea{font-family:inherit}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.st{background:#fff;border-radius:14px;padding:10px 4px;text-align:center;box-shadow:0 1px 4px #0001}.st b{display:block;font-size:20px;color:var(--g)}.st span{font-size:11px;color:var(--m)}nav a{position:relative}.nbc{position:absolute;top:4px;right:50%;margin-right:-26px;background:var(--r);color:#fff;border-radius:99px;font-size:11px;font-style:normal;padding:1px 6px}.cm{height:55vh;max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px}.bub{max-width:80%;padding:8px 12px;border-radius:14px;font-size:14px;line-height:1.6;word-break:break-word}.bub small{display:block;font-size:10px;opacity:.7;margin-top:2px}.bub.me{align-self:flex-start;background:var(--g);color:#fff}.bub.ot{align-self:flex-end;background:#ede9fe}select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;margin:6px 0 10px;background:#fff}</style>
+<meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#4c1d95"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<body><div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>// ===== املا القيمتين دول من Supabase > Project Settings > API (الـ anon key مسموح يتحط في الصفحة، الحماية في RLS) =====
+// ===== اسم التطبيق: غيّره هنا بس =====
+const APP_NAME='اشتراكي';document.title=APP_NAME+' · المالك';
+// اسم دالة Supabase اللي بتضيف الموزعين (زي ما هو في Edge Functions)
+const FN_NAME='rapid-responder';
+const SUPABASE_URL='https://mwmrzxlzmnyyqvphfejv.supabase.co', SUPABASE_ANON_KEY='sb_publishable_liXJNmlgl9r4dbBFvha4MA_W6sFvbfF';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const DAY=864e5,$=s=>document.querySelector(s);
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+const iso=t=>new Date(t).toISOString().slice(0,10);
+const ts=d=>new Date(d+'T00:00:00').getTime();
+const normPhone=x=>{let p=String(x).replace(/\D/g,'');if(p.startsWith('20')&&p.length===12)p='0'+p.slice(2);return p};
+let M={t:0,g:[],err:false,loading:false};
+let mode=null,tab='sub',ownerTab='reqs',sel=null,msg='',S=null,O={reqs:[],subs:[],plans:[],pay:{},dists:[],msgs:[],codes:[]},P=null,UID=null,CH=[],chatWith=null,promo=null,pmsg='',imgFile=null,busy=false;
+const IDLE=30*60e3;let lastAct=Date.now();['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now();localStorage.setItem('lastAct',String(lastAct))},{passive:true}));
+const left=s=>Math.ceil((ts(s.exp)-today())/DAY);
+const status=s=>{const d=left(s);return d<0?['منتهي','b-bad']:d<=7?['ينتهي قريبًا','b-warn']:['فعّال','b-ok']};
+function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:99px;z-index:9;font-size:14px';document.body.append(e);setTimeout(()=>e.remove(),2500)}
+function shell(title,sub,body){const nav=mode==='owner'?[['owner','📋','الإدارة'],['chat','💬','الرسائل'],['matches','⚽','المباريات'],['out','🚪','خروج']]:[];
+ const an='';
+ return `<header><h1>${title}</h1><p>${sub||''}</p></header><main>${an}${body}</main><nav>${nav.map(n=>`<a class="${tab===n[0]?'on':''}" onclick="go('${n[0]}')"><b>${n[1]}</b>${n[2]}${n[0]==='chat'?`<i class="nbc" id="nbc" ${unreadN()?'':'style="display:none"'}>${unreadN()}</i>`:''}</a>`).join('')}</nav>`}
+async function go(t){if(t==='out'){await sb.auth.signOut();localStorage.removeItem('cred');mode=null;S=null;msg='';return render()}if(t==='chat'&&mode==='owner')chatWith=null;tab=t;msg='';render();scrollTo(0,0);}
+function loginScreen(){return `<header style="padding-top:50px;padding-bottom:36px"><h1 style="font-size:26px">${APP_NAME} · المالك</h1><p>دخول المالك والموزعين</p></header><main>
+<div class="card"><label>الإيميل</label><input id="em" type="email" dir="ltr" style="text-align:right"><label>كلمة السر</label><input id="pw" type="password" dir="ltr" style="text-align:right"><button onclick="ownerLogin()">دخول</button>
+<p style="color:var(--r);font-size:13px;margin-top:8px">${msg}</p></div></main>`}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ===== المباريات =====
+const LEAGUES=[['eng.1','الدوري الإنجليزي الممتاز'],['esp.1','الدوري الإسباني'],['ita.1','الدوري الإيطالي'],['ger.1','الدوري الألماني'],['fra.1','الدوري الفرنسي'],['uefa.champions','دوري أبطال أوروبا'],['uefa.europa','الدوري الأوروبي'],['caf.champions','دوري أبطال أفريقيا'],['caf.confed','كأس الكونفدرالية الأفريقية'],['ksa.1','الدوري السعودي'],['fifa.worldq.caf','تصفيات كأس العالم - أفريقيا']];
+const cairoDate=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'});
+const cairoTime=d=>new Date(d).toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'});
+async function loadMatches(force){if(M.loading||(!force&&Date.now()-M.t<120000))return;M.loading=true;const day=cairoDate(Date.now()),ymd=day.replace(/-/g,'');let ok=0;
+ const res=await Promise.all(LEAGUES.map(async([slug,name])=>{try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${ymd}`);if(!r.ok)throw 0;const j=await r.json();ok++;
+  const ms=(j.events||[]).filter(e=>cairoDate(e.date)===day).map(e=>{const c=e.competitions[0],h=c.competitors.find(x=>x.homeAway==='home'),a=c.competitors.find(x=>x.homeAway==='away'),st=e.status.type.state;return{t:cairoTime(e.date),k:e.date,h:h.team.displayName,a:a.team.displayName,sc:st==='pre'?'':`${h.score} - ${a.score}`,st,clk:e.status.displayClock||''}}).sort((x,y)=>x.k<y.k?-1:1);
+  return ms.length?{l:name,m:ms}:null}catch(e){return null}}));
+ M={t:Date.now(),g:res.filter(Boolean),err:ok===0,loading:false};render()}
+function extraGroup(){const t=(mode==='owner'?O.pay:(S&&S.pay)||{}).extra_matches||'';const m=t.split('\n').map(x=>x.split('|').map(y=>y.trim())).filter(x=>x.length>=3&&x[1]&&x[2]).map(x=>({t:x[3]||'',h:x[1],a:x[2],sc:'',st:'pre',clk:'',l:x[0]}));return m.length?{l:'مباريات من المالك',m}:null}
+function matchesScreen(){loadMatches();const gs=[extraGroup(),...M.g].filter(Boolean);
+ return shell('مباريات النهاردة',cairoDate(Date.now()),`<div class="note">مصدر مجاني غير رسمي للدوريات الكبرى والأفريقية، والأوقات بتوقيت القاهرة. ممكن يتأخر أو يقف. <b>الدوري المصري مش بيتجاب أوتوماتيك</b>، بيظهر لو المالك كتبه يدوي.</div>
+ <button class="sec sm" onclick="M.t=0;loadMatches(true);render()" style="margin-bottom:10px">🔄 تحديث</button>
+ ${M.loading&&!M.t?'<p class="sub">بنحمّل المباريات...</p>':''}${M.err?'<div class="note">مقدرناش نجيب المباريات دلوقتي. جرّب تاني بعد شوية.</div>':''}
+ ${gs.map(g=>`<div class="card"><div class="lg" style="margin-top:0">${esc(g.l)}</div>${g.m.map(m=>`<div class="match"><span class="tm">${m.t}</span><span class="tn">${esc(m.h)} × ${esc(m.a)}</span><span class="sc">${m.st==='in'?`<span class="live">● مباشر ${esc(m.clk)}</span><br>`:m.st==='post'?'<span class="sub">انتهت</span><br>':''}${m.sc}</span></div>`).join('')}</div>`).join('')||(M.t&&!M.err?'<p class="sub">مفيش مباريات النهاردة في الدوريات المتابعة.</p>':'')}`)}
+// ===== المالك / الموزع =====
+const cred=()=>JSON.parse(localStorage.getItem('cred')||'null');
+const isAdmin=()=>!!(P&&P.is_admin);
+async function ownerLogin(){const{error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error){msg='الإيميل أو كلمة السر غلط.';return render()}
+ if(!await startOwner()){await sb.auth.signOut();msg='حسابك مش مفعّل. كلّم المالك الرئيسي.';return render()}mode='owner';tab='owner';render()}
+async function startOwner(){const{data}=await sb.auth.getSession();UID=data.session&&data.session.user.id;if(!UID)return false;await loadOwner();P=O.dists.find(d=>d.id===UID)||null;return !!(P&&P.active)}
+async function loadMsgs(){const r=await sb.from('messages').select('*').order('created_at',{ascending:false}).limit(500);if(r.data)O.msgs=r.data.slice().reverse()}
+async function loadOwner(){const[r,s,p,st,d,ms,pc]=await Promise.all([sb.from('requests').select('*,subscribers(name)').order('created_at',{ascending:false}),sb.from('subscribers').select('*').order('name'),sb.from('plans').select('*').order('sort'),sb.from('settings').select('*').eq('id',1).single(),sb.from('distributors').select('*').order('created_at'),sb.from('messages').select('*').order('created_at',{ascending:false}).limit(500),sb.from('promo_codes').select('*').order('created_at',{ascending:false})]);
+ O={reqs:r.data||[],subs:s.data||[],plans:p.data||[],pay:st.data||{},dists:d.data||[],msgs:(ms.data||[]).slice().reverse(),codes:pc.data||[]};
+ for(const q of O.reqs)if(q.img_path&&q.status==='pending'){const u=await sb.storage.from('receipts').createSignedUrl(q.img_path,3600);q.url=u.data&&u.data.signedUrl}}
+const plan=id=>O.plans.find(p=>p.id===id)||{name:'؟',days:0,price:0};
+const reqAmt=r=>Math.round(plan(r.plan_id).price*(100-(r.promo_percent||0))/100);
+const distName=id=>{const d=O.dists.find(x=>x.id===id);return d?d.name:'—'};
+const subDistId=ph=>{const s=O.subs.find(x=>x.phone===ph);return s&&s.distributor_id};
+const waLink=s=>{const p=normPhone(s.phone),n=p.startsWith('20')?p:'20'+p.replace(/^0/,''),d=left({exp:s.exp_date}),link='';
+ const t=d<0?`أهلاً ${s.name}، اشتراكك انتهى من ${-d} يوم. لو حابب تجدده ادخل على التطبيق واختار الباقة.${link}`:d===0?`أهلاً ${s.name}، اشتراكك بينتهي النهاردة. تقدر تجدده من التطبيق.${link}`:`أهلاً ${s.name}، اشتراكك هينتهي بعد ${d} يوم (${s.exp_date}). تقدر تجدده من التطبيق.${link}`;
+ return 'https://wa.me/'+n+'?text='+encodeURIComponent(t)};
+const monthKey=d=>{const x=new Date(d);return x.getFullYear()*12+x.getMonth()};
+const macN=x=>String(x||'').toLowerCase().replace(/[^0-9a-z]/g,'');
+function normMac(x){const t=String(x||'').trim();if(!t)return '';const h=t.replace(/[:.\-\s]/g,'');return /^[0-9a-fA-F]{12}$/.test(h)?h.toUpperCase().match(/.{2}/g).join(':'):null}
+const unreadN=()=>mode==='owner'?O.msgs.filter(m=>!m.from_owner&&!m.seen).length:((S&&S.unread)||0);
+function refreshBadge(){const e=$('#nbc');if(e){const n=unreadN();e.textContent=n;e.style.display=n?'':'none'}}
+const fmtT=d=>{const x=new Date(d);return x.toLocaleDateString('en-GB',{timeZone:'Africa/Cairo',day:'2-digit',month:'2-digit'})+' '+x.toLocaleTimeString('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'})};
+function bubblesHtml(){const own=mode==='owner',L=own?O.msgs.filter(m=>m.phone===chatWith):CH;
+ return L.map(m=>`<div class="bub ${(own?m.from_owner:!m.from_owner)?'me':'ot'}">${esc(m.body)}<small>${fmtT(m.created_at)}</small></div>`).join('')||'<p class="sub" style="text-align:center;padding:20px">ابدأ المحادثة.</p>'}
+function updBubbles(){const el=$('#cm');if(!el)return;const end=el.scrollHeight-el.scrollTop-el.clientHeight<80;el.innerHTML=bubblesHtml();if(end)el.scrollTop=el.scrollHeight}
+async function sendMsg(){const el=$('#cin'),b=(el.value||'').trim();if(!b)return;el.value='';
+ if(false){}
+ else{if(await dbOk(sb.from('messages').insert({phone:chatWith,from_owner:true,body:b})))await loadMsgs();updBubbles()}}
+async function markSeen(p){const un=O.msgs.filter(m=>m.phone===p&&!m.from_owner&&!m.seen);if(!un.length)return;un.forEach(m=>m.seen=true);await sb.from('messages').update({seen:true}).eq('phone',p).eq('from_owner',false);refreshBadge()}
+function openChat(p){tab='chat';chatWith=p;markSeen(p);render()}
+function ownerChat(){const title=isAdmin()?'الرسائل':'رسائل المشتركين';
+ if(!chatWith){const m={};O.msgs.forEach(x=>{(m[x.phone]=m[x.phone]||[]).push(x)});
+  const T=Object.entries(m).map(([p,l])=>({p,last:l[l.length-1],un:l.filter(x=>!x.from_owner&&!x.seen).length})).sort((a,b)=>a.last.created_at<b.last.created_at?1:-1);
+  return shell(title,'',`<div class="card">${T.map(t=>{const s=O.subs.find(x=>x.phone===t.p)||{name:t.p};return`<div class="req row" onclick="openChat('${t.p}')" style="cursor:pointer"><span><b>${esc(s.name)}</b>${t.un?` <span class="badge b-bad">${t.un}</span>`:''}<br><span class="sub">${esc(t.last.body.slice(0,40))}</span></span><span class="sub">${fmtT(t.last.created_at)}</span></div>`}).join('')||'<p class="sub">مفيش رسائل لسه. تقدر تبدأ محادثة من زرار "💬 رسالة" في قائمة المشتركين.</p>'}</div>`)}
+ const s=O.subs.find(x=>x.phone===chatWith)||{name:chatWith};
+ return shell(esc(s.name),chatWith,`<button class="sec sm" onclick="chatWith=null;render()" style="margin-bottom:10px">→ كل المحادثات</button><div class="card" style="padding:8px"><div id="cm" class="cm">${bubblesHtml()}</div></div><div class="row"><input id="cin" maxlength="500" placeholder="اكتب ردّك..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter')sendMsg()"><button class="sm" onclick="sendMsg()">إرسال</button></div>`)}
+function statsHtml(){const ds=O.subs.map(s=>left({exp:s.exp_date})),act=ds.filter(d=>d>=0).length,soon=ds.filter(d=>d>=0&&d<=7).length,exp=ds.filter(d=>d<0).length,pend=O.reqs.filter(r=>r.status==='pending').length,cm=monthKey(Date.now()),inc=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&monthKey(r.decided_at||r.created_at)===cm).reduce((a,r)=>a+r.amount,0);
+ const c=(n,l,k)=>`<div class="st"><b${k?` style="color:${k}"`:''}>${n}</b><span>${l}</span></div>`;
+ return `<div class="stats">${c(act,'فعّال')}${c(soon,'ينتهي خلال 7 أيام','var(--o)')}${c(exp,'منتهي','var(--r)')}${c(pend,'طلبات معلّقة')}${c(inc+' ج','دخل الشهر ده')}${c(unreadN(),'رسائل جديدة')}</div>`}
+function ownerScreen(){const due=O.subs.filter(s=>left({exp:s.exp_date})<=3).length;
+ const T=[['reqs','الطلبات'],['subs','المشتركين'+(due?` (${due})`:'')],['pay','المدفوعات'],...(isAdmin()?[['dist','الموزعين']]:[]),['set','الإعدادات']];
+ const tb=`<div class="tabs">${T.map(t=>`<button style="padding:9px 2px;font-size:12px" class="${ownerTab===t[0]?'':'sec'}" onclick="ownerTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>`;let b='';
+ if(ownerTab==='reqs'){const pe=O.reqs.filter(r=>r.status==='pending'),dn=O.reqs.filter(r=>r.status!=='pending');
+  b=statsHtml()+`<div class="card"><h3>قيد المراجعة (${pe.length})</h3>${pe.map(r=>`<div class="req"><div class="row"><span><b>${esc(r.subscribers?r.subscribers.name:r.phone)}</b><br><span class="sub" dir="ltr">${r.phone}</span></span><b style="color:var(--g)">${esc(plan(r.plan_id).name)} · ${reqAmt(r)} ج</b></div>${r.promo_code?`<p class="sub">كود <b>${esc(r.promo_code)}</b> (خصم ${r.promo_percent}%) · السعر الأصلي ${plan(r.plan_id).price}</p>`:''}${isAdmin()?`<p class="sub">الموزع: ${esc(distName(subDistId(r.phone)))}</p>`:''}${r.ref?`<p class="sub">رقم العملية: <b dir="ltr">${esc(r.ref)}</b></p>`:''}${r.url?`<a href="${r.url}" target="_blank"><img class="shot" src="${r.url}"></a>`:''}<div class="row" style="margin-top:10px"><button class="sm" style="flex:1" onclick="decide(${r.id},1)">✓ موافقة (${reqAmt(r)} ج)</button><button class="sm red" style="flex:1" onclick="decide(${r.id},0)">✕ رفض</button></div></div>`).join('')||'<p class="sub">مفيش طلبات.</p>'}</div><div class="card"><h3>اتراجعت</h3>${dn.slice(0,20).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}</span><span class="badge ${r.status==='approved'?'b-ok':'b-bad'}">${r.status==='approved'?'تمت الموافقة':'مرفوض'}</span></div>`).join('')||'—'}</div><div class="note">الموافقة بتحدّث التاريخ في التطبيق بس. التجديد في لوحتك لسه بإيدك.</div>`}
+ if(ownerTab==='subs'){const f=subFilter,cnt=k=>O.subs.filter(s=>{const d=left({exp:s.exp_date});return k==='soon'?d>=0&&d<=7:d<0}).length;
+  b=`<div class="tabs">${[['all','الكل ('+O.subs.length+')'],['soon','ينتهي قريباً ('+cnt('soon')+')'],['exp','منتهي ('+cnt('exp')+')']].map(t=>`<button class="sm ${f===t[0]?'':'sec'}" style="flex:1;padding:8px 2px;font-size:12.5px" onclick="subFilter='${t[0]}';render()">${t[1]}</button>`).join('')}</div>
+  <div class="card"><div class="row" style="margin-bottom:8px;justify-content:flex-start"><button class="sm sec" onclick="exportCsv('subs')">⬇️ تصدير المشتركين (Excel)</button><button class="sm sec" onclick="exportCsv('pay')">⬇️ المدفوعات</button></div>
+  ${isAdmin()&&O.dists.length>1?`<select onchange="subDist=this.value;$('#sl').innerHTML=subsListHtml()" style="margin-top:0"><option value="all">كل الموزعين</option>${O.dists.map(d=>`<option value="${d.id}" ${subDist===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
+  <input id="sq" placeholder="🔍 بحث بالاسم أو الموبايل أو الـ MAC" value="${esc(subQ)}" oninput="subQ=this.value;$('#sl').innerHTML=subsListHtml()" style="margin-top:0"><div id="sl">${subsListHtml()}</div>
+  <label>إضافة مشترك</label><input id="nn" placeholder="الاسم"><input id="np" placeholder="01XXXXXXXXX" dir="ltr" style="text-align:right"><input id="nk" placeholder="كود سري 6 أرقام تديه للمشترك" dir="ltr" style="text-align:right"><input id="nm" placeholder="MAC (اختياري) 00:1A:79:..." dir="ltr" style="text-align:left;font-family:monospace"><input id="nt" placeholder="ملاحظة خاصة (اختياري)">
+  ${isAdmin()?`<select id="nd">${O.dists.map(d=>`<option value="${d.id}" ${d.id===UID?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}<button class="sm" onclick="addSub()">إضافة</button></div><div class="note">زرار واتساب بيفتح الرسالة جاهزة وإنت اللي بتدوس إرسال. مفيش إرسال أوتوماتيك.</div>`}
+ if(ownerTab==='pay'){const A=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null),cm=monthKey(Date.now()),lm=cm-1,dk=r=>monthKey(r.decided_at||r.created_at),sum=(k,l)=>(l||A).filter(r=>dk(r)===k).reduce((a,r)=>a+r.amount,0),cn=k=>A.filter(r=>dk(r)===k).length;
+  b=`<div class="row" style="gap:10px"><div class="card" style="flex:1"><div class="sub">الشهر ده</div><div class="big" style="font-size:28px">${sum(cm)}</div><div class="sub">ج.م · ${cn(cm)} تجديد</div></div><div class="card" style="flex:1"><div class="sub">الشهر اللي فات</div><div class="big" style="font-size:28px">${sum(lm)}</div><div class="sub">ج.م · ${cn(lm)} تجديد</div></div></div>
+  ${isAdmin()?`<div class="card"><h3>حسب الموزع</h3>${O.dists.map(d=>{const l=A.filter(r=>subDistId(r.phone)===d.id);return`<div class="req row"><span><b>${esc(d.name)}</b><br><span class="sub">الشهر ده ${sum(cm,l)} · اللي فات ${sum(lm,l)}</span></span><b style="color:var(--g)">${l.reduce((a,r)=>a+r.amount,0)} ج</b></div>`}).join('')}<div class="row" style="padding-top:8px"><b>الإجمالي كله</b><b style="color:var(--g)">${A.reduce((a,r)=>a+r.amount,0)} ج</b></div></div>`:''}
+  <div class="card"><h3>سجل المدفوعات</h3>${A.slice(0,50).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}<br><span class="sub">${esc(plan(r.plan_id).name)} · ${iso(new Date(r.decided_at||r.created_at))}${r.promo_code?' · كود '+esc(r.promo_code):''}${isAdmin()?' · '+esc(distName(subDistId(r.phone))):''}</span></span><b style="color:var(--g)">${r.amount} ج</b></div>`).join('')||'<p class="sub">لسه مفيش مدفوعات متوافق عليها.</p>'}</div><div class="note">المبلغ بيتسجّل بسعر الباقة بعد الخصم وقت الموافقة. ده سجل داخلي للتطبيق مش كشف حساب.</div>`}
+ if(ownerTab==='dist'&&isAdmin()){b=`<div class="card"><h3>الموزعين (${O.dists.length})</h3>${O.dists.map(d=>{const ss=O.subs.filter(s=>s.distributor_id===d.id),tot=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&subDistId(r.phone)===d.id).reduce((a,r)=>a+r.amount,0);return`<div class="req"><div class="row"><span><b>${esc(d.name)}</b> ${d.is_admin?'<span class="badge b-wait">رئيسي</span>':''}<br><span class="sub">${ss.length} مشترك · دخل ${tot} ج</span></span><span class="badge ${d.active?'b-ok':'b-bad'}">${d.active?'شغّال':'موقوف'}</span></div>${d.is_admin?'':`<button class="sm ${d.active?'red':''}" style="margin-top:6px" onclick="toggleDist('${d.id}',${!d.active})">${d.active?'إيقاف الدخول':'تفعيل'}</button><div class="row" style="margin-top:6px"><input id="rp_${d.id}" placeholder="كلمة سر جديدة (8 على الأقل)" dir="ltr" style="margin:0;text-align:right"><button class="sm sec" onclick="resetDist('${d.id}')">تغيير</button></div>`}</div>`}).join('')}</div>
+  <div class="card"><h3>إضافة موزع</h3><input id="dn" placeholder="اسم الموزع"><input id="de" type="email" placeholder="إيميل الموزع" dir="ltr" style="text-align:right"><input id="dp" type="text" placeholder="كلمة سر للموزع (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="addDist()">إضافة الموزع</button><p class="sub" style="margin-top:6px">الموزع بيدخل من رابط تطبيق المالك بالإيميل وكلمة السر دي، وتقدر تغيّرها له من هنا.</p></div><div class="note">الموزع بيشوف مشتركينه بس. لو وقفته مش هيعرف يدخل، ومشتركينه فاضلين. تقدر تنقلهم لموزع تاني من قائمة المشتركين.</div>`}
+ if(ownerTab==='set'){const pp=P||{};b=`<div class="card"><h3>تغيير كلمة السر بتاعتي</h3><input id="npw" type="password" placeholder="كلمة السر الجديدة (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="changePw()">حفظ</button></div><div class="card"><h3>بيانات الدفع بتاعتك (بتظهر لمشتركينك)</h3><label>عنوان إنستاباي</label><input id="s1" value="${esc(pp.instapay||'')}" dir="ltr" style="text-align:right"><label>اسم المحفظة</label><input id="s2" value="${esc(pp.wallet_name||'')}"><label>رقم المحفظة</label><input id="s3" value="${esc(pp.wallet||'')}" dir="ltr" style="text-align:right"><label>ملاحظة</label><input id="s4" value="${esc(pp.note||'')}"><label>رقم واتساب للدعم (بيظهر للمشتركين)</label><input id="s5" value="${esc(pp.support_whatsapp||'')}" dir="ltr" style="text-align:right" placeholder="01XXXXXXXXX"><button onclick="savePay()">حفظ</button></div>
+  <div class="card"><h3>إعلان لمشتركينك</h3><input id="an" value="${esc(pp.announcement||'')}" placeholder="مثال: عرض لحد آخر الشهر"><div class="row"><button class="sm" style="flex:1" onclick="saveAnn(1)">نشر</button><button class="sm sec" style="flex:1" onclick="saveAnn(0)">مسح</button></div></div>
+  <div class="card"><h3>أكواد الخصم</h3>${O.codes.map(c=>`<div class="req row"><span><b dir="ltr">${esc(c.code)}</b> · ${c.percent}%${c.early_only?' · للتجديد المبكر':''}${c.expires_on?' · لحد '+c.expires_on:''}<br><span class="sub">${c.distributor_id?esc(distName(c.distributor_id)):'عام لكل المشتركين'}</span></span><span><button class="sm ${c.active?'sec':''}" onclick="toggleCode('${esc(c.code)}',${!c.active})">${c.active?'إيقاف':'تفعيل'}</button> <button class="sm red" onclick="delCode('${esc(c.code)}')">✕</button></span></div>`).join('')||'<p class="sub">مفيش أكواد.</p>'}
+  <label>كود جديد</label><input id="cc" placeholder="مثال: EID10" dir="ltr" style="text-align:right"><div class="row"><input id="cp" type="number" placeholder="نسبة الخصم %" style="flex:1"><input id="ce" type="date" style="flex:1"></div><label><input id="cy" type="checkbox" style="width:auto;margin:0 0 0 6px"> للتجديد المبكر بس (قبل ما الاشتراك ينتهي)</label><button class="sm" style="margin-top:8px" onclick="addCode()">إضافة الكود</button></div>
+  ${isAdmin()?`<div class="card"><h3>إعلان عام (لو الموزع مكتبش إعلان)</h3><input id="ag" value="${esc(O.pay.announcement||'')}"><div class="row"><button class="sm" style="flex:1" onclick="saveAnnG(1)">نشر</button><button class="sm sec" style="flex:1" onclick="saveAnnG(0)">مسح</button></div></div>
+  <div class="card"><h3>مباريات يدوية (الدوري المصري مثلاً)</h3><p class="sub">سطر لكل مباراة: البطولة|الفريق الأول|الفريق التاني|الوقت</p><textarea id="xm" rows="4" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-size:15px" dir="rtl">${esc(O.pay.extra_matches||'')}</textarea><button style="margin-top:8px" onclick="saveXm()">حفظ</button></div>
+  <div class="card"><h3>الباقات والخصومات (لكل الموزعين)</h3>${O.plans.map(p=>`<div class="req"><b>${esc(p.name)} (${p.days} يوم)</b><div class="row"><div><label>السعر</label><input id="pp_${p.id}" type="number" value="${p.price}"></div><div><label>السعر القديم (اختياري)</label><input id="po_${p.id}" type="number" value="${p.old_price||''}"></div></div><label>شارة الخصم (اختياري)</label><input id="pb_${p.id}" value="${esc(p.badge||'')}" placeholder="خصم 10%"></div>`).join('')}<button onclick="savePlans()">حفظ الباقات</button></div>`:''}`}
+ return shell(isAdmin()?'لوحة المالك':'لوحة الموزع'+(P?' · '+esc(P.name):''),'طلبات التجديد والمشتركين',tb+b)}
+let subQ='',subFilter='all',subDist='all';
+function subsListHtml(){const f=subFilter,q=subQ.trim().toLowerCase(),qn=macN(q);
+ const L=O.subs.map(s=>({s,d:left({exp:s.exp_date})})).filter(x=>f==='all'||(f==='soon'&&x.d>=0&&x.d<=7)||(f==='exp'&&x.d<0)).filter(x=>subDist==='all'||x.s.distributor_id===subDist).filter(x=>!q||x.s.name.toLowerCase().includes(q)||x.s.phone.includes(q)||(qn&&macN(x.s.mac).includes(qn))).sort((x,y)=>x.d-y.d);
+ return L.map(({s,d})=>{const[st,c]=status({exp:s.exp_date}),un=O.msgs.filter(m=>m.phone===s.phone&&!m.from_owner&&!m.seen).length;return`<div class="req"><div class="row"><span><b>${esc(s.name)}</b>${isAdmin()?` <span class="sub">· ${esc(distName(s.distributor_id))}</span>`:''}<br><span class="sub" dir="ltr">${s.phone} · كود ${esc(s.pin)}</span></span><span class="badge ${c}">${st}</span></div>
+ <label style="margin-top:6px;display:block">MAC الجهاز</label><input value="${esc(s.mac||'')}" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" style="text-align:left;margin:2px 0 6px;font-family:monospace" onchange="setMac('${s.phone}',this)">
+ <input value="${esc(s.note||'')}" placeholder="ملاحظة خاصة (المشترك مش بيشوفها)" style="margin:0 0 6px;font-size:14px" onchange="setNote('${s.phone}',this)">
+ <div class="row"><input type="date" value="${s.exp_date}" onchange="setExp('${s.phone}',this.value)" style="margin:0"><span class="sub" style="white-space:nowrap">${d} يوم</span></div>
+ ${isAdmin()&&O.dists.length>1?`<select onchange="reassign('${s.phone}',this.value)" style="margin:6px 0 0;font-size:14px">${O.dists.map(x=>`<option value="${x.id}" ${x.id===s.distributor_id?'selected':''}>موزع: ${esc(x.name)}</option>`).join('')}</select>`:''}
+ <div class="row" style="margin-top:6px;justify-content:flex-start;flex-wrap:wrap">${d<=3?`<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير واتساب</a>`:''}<button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm red" onclick="delSub('${s.phone}')">حذف</button></div></div>`}).join('')||'<p class="sub">مفيش مشتركين هنا.</p>'}
+async function dbOk(p,m){const{error}=await p;if(error){toast(error.code==='23505'?'ده مسجّل قبل كده (الرقم أو الكود)':'حصلت مشكلة: '+(error.message||'').slice(0,60));return false}if(m)toast(m);return true}
+async function setMac(p,el){const m=normMac(el.value);if(m===null){toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');el.value=(O.subs.find(x=>x.phone===p)||{}).mac||'';return}
+ if(await dbOk(sb.from('subscribers').update({mac:m}).eq('phone',p),'تم حفظ الـ MAC ✅')){el.value=m;(O.subs.find(x=>x.phone===p)||{}).mac=m}}
+async function setNote(p,el){if(await dbOk(sb.from('subscribers').update({note:el.value.trim()}).eq('phone',p),'تم حفظ الملاحظة ✅'))(O.subs.find(x=>x.phone===p)||{}).note=el.value.trim()}
+async function reassign(p,id){if(await dbOk(sb.from('subscribers').update({distributor_id:id}).eq('phone',p),'تم النقل ✅')){await loadOwner();render()}}
+async function decide(id,ok){const r=O.reqs.find(x=>x.id===id);
+ if(ok){const s=O.subs.find(x=>x.phone===r.phone),pl=plan(r.plan_id),base=Math.max(ts(s.exp_date),today());
+  if(!await dbOk(sb.from('subscribers').update({start_date:iso(base+DAY/2),exp_date:iso(base+pl.days*DAY+DAY/2)}).eq('phone',r.phone)))return;
+  await dbOk(sb.from('requests').update({status:'approved',amount:reqAmt(r),decided_at:new Date().toISOString()}).eq('id',id))}
+ else await dbOk(sb.from('requests').update({status:'rejected',decided_at:new Date().toISOString()}).eq('id',id));
+ await loadOwner();render()}
+async function setExp(p,v){if(v)await dbOk(sb.from('subscribers').update({exp_date:v}).eq('phone',p));await loadOwner();render()}
+async function addSub(){const n=$('#nn').value.trim(),p=normPhone($('#np').value),k=$('#nk').value.trim(),mc=normMac($('#nm').value);
+ if(!n||p.length<10||k.length<6)return toast('كمّل البيانات (الكود 6 أرقام على الأقل)');if(mc===null)return toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');
+ if(await dbOk(sb.from('subscribers').insert({phone:p,name:n,pin:k,mac:mc,note:$('#nt').value.trim(),distributor_id:isAdmin()&&$('#nd')?$('#nd').value:UID}))){await loadOwner();render()}}
+async function delSub(p){if(confirm('حذف المشترك؟')){await dbOk(sb.from('subscribers').delete().eq('phone',p));await loadOwner();render()}}
+async function savePay(){if(await dbOk(sb.from('distributors').update({instapay:$('#s1').value,wallet_name:$('#s2').value,wallet:$('#s3').value,note:$('#s4').value,support_whatsapp:$('#s5').value}).eq('id',UID),'تم الحفظ ✅')){await loadOwner();P=O.dists.find(d=>d.id===UID)}}
+async function saveAnn(on){const v=on?$('#an').value.trim():'';if(await dbOk(sb.from('distributors').update({announcement:v}).eq('id',UID),on?'تم النشر ✅':'تم المسح')){await loadOwner();P=O.dists.find(d=>d.id===UID)}render()}
+async function saveAnnG(on){const v=on?$('#ag').value.trim():'';if(await dbOk(sb.from('settings').update({announcement:v}).eq('id',1),on?'تم النشر ✅':'تم المسح'))await loadOwner();render()}
+async function saveXm(){if(await dbOk(sb.from('settings').update({extra_matches:$('#xm').value}).eq('id',1),'تم الحفظ ✅'))await loadOwner()}
+async function savePlans(){let ok=true;for(const p of O.plans){const o=$('#po_'+p.id).value;ok=await dbOk(sb.from('plans').update({price:+$('#pp_'+p.id).value,old_price:o?+o:null,badge:$('#pb_'+p.id).value.trim()}).eq('id',p.id))&&ok}if(ok)toast('تم الحفظ ✅');await loadOwner();render()}
+async function addCode(){const c=$('#cc').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),pc=parseInt($('#cp').value,10);if(!c||!(pc>=1&&pc<=90))return toast('اكتب كود (حروف وأرقام) ونسبة من 1 لـ 90');
+ if(await dbOk(sb.from('promo_codes').insert({code:c,percent:pc,early_only:$('#cy').checked,expires_on:$('#ce').value||null,distributor_id:isAdmin()?null:UID}),'تم ✅')){await loadOwner();render()}}
+async function toggleCode(c,v){await dbOk(sb.from('promo_codes').update({active:v}).eq('code',c));await loadOwner();render()}
+async function delCode(c){if(confirm('مسح الكود؟')){await dbOk(sb.from('promo_codes').delete().eq('code',c));await loadOwner();render()}}
+async function callFn(body){const{data,error}=await sb.functions.invoke(FN_NAME,{body});if(error){let m='';try{const j=await error.context.json();m=j.error||''}catch(e){}return{error:m||'network'}}return data&&data.error?{error:data.error}:{data}}
+const FERR={not_allowed:'مش مسموح، ده للمالك الرئيسي بس',email_exists:'الإيميل ده مسجّل قبل كده',bad_email:'الإيميل مش صحيح',bad_name:'اكتب اسم الموزع',weak_password:'كلمة السر لازم 8 حروف أو أرقام على الأقل',not_found:'الموزع مش موجود',network:'الدالة مش شغّالة لسه أو في مشكلة اتصال. اتأكد من خطوة Edge Function.',server:'حصلت مشكلة في السيرفر، جرّب تاني'};
+let dBusy=false;
+async function addDist(){if(dBusy)return;const n=$('#dn').value.trim(),e=$('#de').value.trim(),p=$('#dp').value;if(!n||!e||!p)return toast('اكتب الاسم والإيميل وكلمة السر');if(p.length<8)return toast(FERR.weak_password);dBusy=true;const r=await callFn({action:'add',name:n,email:e,password:p});dBusy=false;if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');toast('تمت إضافة الموزع ✅');await loadOwner();render()}
+async function resetDist(id){const p=($('#rp_'+id)||{}).value||'';if(p.length<8)return toast(FERR.weak_password);const r=await callFn({action:'reset',id,password:p});if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');$('#rp_'+id).value='';toast('تم تغيير كلمة السر ✅')}
+async function changePw(){const p=$('#npw').value;if(p.length<8)return toast(FERR.weak_password);const{error}=await sb.auth.updateUser({password:p});if(error)return toast('ماتغيّرتش: '+error.message.slice(0,60));$('#npw').value='';toast('تم تغيير كلمة السر ✅')}
+async function toggleDist(id,v){if(await dbOk(sb.from('distributors').update({active:v}).eq('id',id))){await loadOwner();render()}}
+const csv=rows=>'\ufeff'+rows.map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function exportCsv(k){if(k==='subs')dl('subscribers-'+iso(Date.now())+'.csv',csv([['الاسم','الموبايل','الكود السري','MAC','بداية','انتهاء','الأيام المتبقية','الموزع','ملاحظة'],...O.subs.map(s=>[s.name,'="'+s.phone+'"','="'+s.pin+'"',s.mac||'',s.start_date,s.exp_date,left({exp:s.exp_date}),distName(s.distributor_id),s.note||''])]));
+ else dl('payments-'+iso(Date.now())+'.csv',csv([['التاريخ','المشترك','الموبايل','الباقة','المبلغ','الكود','الموزع'],...O.reqs.filter(r=>r.status==='approved'&&r.amount!=null).map(r=>[iso(new Date(r.decided_at||r.created_at)),r.subscribers?r.subscribers.name:'','="'+r.phone+'"',plan(r.plan_id).name,r.amount,r.promo_code||'',distName(subDistId(r.phone))])]));toast('اتنزّل الملف ✅')}
+let tick=0;setInterval(async()=>{if(document.hidden)return;tick++;if(mode==='owner'&&Date.now()-lastAct>IDLE){await go('out');toast('اتسجّل خروجك لعدم النشاط');return}
+ if(false){}
+ else if(mode==='owner'&&tick%3===0){await loadMsgs();if(tab==='chat'){if(chatWith){updBubbles();markSeen(chatWith)}else render()}refreshBadge()}},6000);
+function render(){const a=$('#app');if(mode!=='sub'&&mode!=='owner'){a.innerHTML=loginScreen();return}
+ a.innerHTML=tab==='chat'?(mode==='owner'?ownerChat():subChat()):tab==='matches'?matchesScreen():mode==='owner'?ownerScreen():tab==='renew'?renewScreen():subScreen();
+ const cm=$('#cm');if(cm)cm.scrollTop=cm.scrollHeight}
+(async()=>{const{data}=await sb.auth.getSession();const la=+localStorage.getItem('lastAct')||0;if(data.session&&Date.now()-la>IDLE){await sb.auth.signOut()}else if(data.session&&await startOwner()){mode='owner';tab='owner'}render()})();
+
+if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
