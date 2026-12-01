@@ -73,6 +73,9 @@ const DAY=864e5,$=s=>document.querySelector(s);
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
 const iso=t=>new Date(t).toISOString().slice(0,10);
 const ts=d=>new Date(d+'T00:00:00').getTime();
+const addMonths=(ms,n)=>{const d=new Date(ms),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,dim));return d};
+const monthLabel=n=>n===1?'شهر':n===2?'شهرين':(n<=10?n+' شهور':n+' شهر');
+const MONTH_OPTS=[1,2,3,4,5,6,7,8,9,10,11,12];
 const normPhone=x=>{let p=String(x).replace(/\D/g,'');if(p.startsWith('20')&&p.length===12)p='0'+p.slice(2);return p};
 let M={t:0,g:[],err:false,loading:false};
 let mode=null,tab='sub',ownerTab='reqs',sel=null,msg='',S=null,O={reqs:[],subs:[],plans:[],pay:{},dists:[],msgs:[],codes:[]},P=null,UID=null,CH=[],chatWith=null,promo=null,pmsg='',imgFile=null,busy=false;
@@ -225,6 +228,10 @@ function subsListHtml(){const f=subFilter,q=subQ.trim().toLowerCase(),qn=macN(q)
  <label style="margin-top:6px;display:block">MAC الجهاز</label><input value="${esc(s.mac||'')}" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" style="text-align:left;margin:2px 0 6px;font-family:monospace" onchange="setMac('${s.phone}',this)">
  <input value="${esc(s.note||'')}" placeholder="ملاحظة خاصة (المشترك مش بيشوفها)" style="margin:0 0 6px;font-size:14px" onchange="setNote('${s.phone}',this)">
  <div class="row"><input type="date" value="${s.exp_date}" onchange="setExp('${s.phone}',this.value)" style="margin:0"><span class="sub" style="white-space:nowrap">${d} يوم</span></div>
+ <div class="row" style="margin-top:6px;gap:6px;justify-content:flex-start;flex-wrap:nowrap">
+  <select id="mn_${s.phone}" style="margin:0;flex:0 0 110px;padding:8px 6px;font-size:13.5px;border:1px solid #cbd5e1;border-radius:10px">${MONTH_OPTS.map(n=>`<option value="${n}" ${n===1?'selected':''}>${monthLabel(n)}</option>`).join('')}</select>
+  <button class="sm" style="margin:0;padding:9px 14px;font-size:13.5px;flex:1" onclick="renewMonths('${s.phone}')">🔄 تجديد</button>
+ </div>
  ${isAdmin()&&O.dists.length>1?`<select onchange="reassign('${s.phone}',this.value)" style="margin:6px 0 0;font-size:14px">${O.dists.map(x=>`<option value="${x.id}" ${x.id===s.distributor_id?'selected':''}>موزع: ${esc(x.name)}</option>`).join('')}</select>`:''}
  <div class="row" style="margin-top:6px;justify-content:flex-start;flex-wrap:wrap">${d<=3?`<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير واتساب</a>`:''}<button class="sm sec" onclick="openHist('${s.phone}')">🧾 سجل</button><a class="sm sec" style="text-decoration:none" target="_blank" rel="noopener" href="javascript:waInvite('${s.phone}')">📨 دعوة</a><button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm red" onclick="delSub('${s.phone}')">حذف</button></div></div>`}).join('')||'<p class="sub">مفيش مشتركين هنا.</p>'}
 async function dbOk(p,m){const{error}=await p;if(error){toast(error.code==='23505'?'ده مسجّل قبل كده (الرقم أو الكود)':'حصلت مشكلة: '+(error.message||'').slice(0,60));return false}if(m)toast(m);return true}
@@ -239,6 +246,19 @@ async function decide(id,ok){const r=O.reqs.find(x=>x.id===id);
  else await dbOk(sb.from('requests').update({status:'rejected',decided_at:new Date().toISOString()}).eq('id',id));
  await loadOwner();render()}
 async function setExp(p,v){if(v)await dbOk(sb.from('subscribers').update({exp_date:v}).eq('phone',p));await loadOwner();render()}
+async function renewMonths(p){
+ const s=O.subs.find(x=>x.phone===p);if(!s)return toast('المشترك مش موجود');
+ const el=$('#mn_'+p),n=Math.min(12,Math.max(1,parseInt(el&&el.value,10)||1));
+ const base=Math.max(ts(s.exp_date),today());
+ const nd=iso(addMonths(base,n).getTime()+DAY/2);
+ const wasExpired=left({exp:s.exp_date})<0;
+ if(!await dbOk(sb.from('subscribers').update({exp_date:nd}).eq('phone',p),'اتجدد '+monthLabel(n)+' ✅ · بينتهي '+nd))return;
+ try{const pl=(O.plans||[]).slice().sort((a,b)=>a.days-b.days).find(x=>Math.abs(x.days-n*30)<=6)||(O.plans||[])[0];
+  if(pl)await sb.from('requests').insert({phone:p,plan_id:pl.id,status:'approved',amount:null,decided_at:new Date().toISOString(),ref:'تجديد يدوي ('+monthLabel(n)+')'});
+ }catch(e){}
+ await loadOwner();render();
+ if(wasExpired)toast('تم التجديد · الاشتراك رجع فعّال لحد '+nd)
+}
 async function addSub(){const n=$('#nn').value.trim(),p=normPhone($('#np').value),k=$('#nk').value.trim(),mc=normMac($('#nm').value);
  if(!n||p.length<10||k.length<6)return toast('كمّل البيانات (الكود 6 أرقام على الأقل)');if(mc===null)return toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');
  if(await dbOk(sb.from('subscribers').insert({phone:p,name:n,pin:k,mac:mc,note:$('#nt').value.trim(),distributor_id:isAdmin()&&$('#nd')?$('#nd').value:UID}))){await loadOwner();render()}}
@@ -320,6 +340,8 @@ function waInvite(phone){const s=O.subs.find(x=>x.phone===phone);if(!s)return;
 
 // ===== إشعارات المالك (بتشتغل جوّه تطبيق المالك APK) =====
 async function initOwnerPush(){try{
+ // إشعارات المالك للمالك الرئيسي بس: الموزع مش بيسجّل توكن عشان مايوصلهوش تنبيهات مشتركين موزعين تانيين
+ if(typeof isAdmin==='function'&&!isAdmin())return;
  if(!window.Capacitor||!Capacitor.isNativePlatform||!Capacitor.isNativePlatform())return;
  const PL=(Capacitor.Plugins&&Capacitor.Plugins.PushNotifications)||Capacitor.registerPlugin('PushNotifications');
  let st=await PL.checkPermissions();if(st.receive!=='granted')st=await PL.requestPermissions();
