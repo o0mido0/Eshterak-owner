@@ -77,6 +77,23 @@ const addMonths=(ms,n)=>{const d=new Date(ms),day=d.getDate();d.setDate(1);d.set
 const monthLabel=n=>n===1?'شهر':n===2?'شهرين':(n<=10?n+' شهور':n+' شهر');
 const MONTH_OPTS=[1,2,3,4,5,6,7,8,9,10,11,12];
 const normPhone=x=>{let p=String(x).replace(/\D/g,'');if(p.startsWith('20')&&p.length===12)p='0'+p.slice(2);return p};
+// ===== دخول الموزعين بالاسم أو رقم الموبايل =====
+// Supabase محتاج إيميل، فبنحوّل اللي بيكتبه لإيميل ثابت. نفس التحويل بيحصل وقت إنشاء الحساب ووقت الدخول.
+const AR_D='٠١٢٣٤٥٦٧٨٩';
+const arToEn=s=>String(s||'').replace(/[٠-٩]/g,c=>String(AR_D.indexOf(c)));
+const handleNorm=s=>arToEn(s).replace(/[ً-ْـ]/g,'').trim().toLowerCase()
+ .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+ .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+function handleToEmail(h){
+ const raw=String(h||'').trim();
+ if(!raw)return '';
+ if(raw.includes('@'))return raw.toLowerCase();                    // إيميل جاهز (حساب المالك القديم)
+ const digits=arToEn(raw).replace(/\D/g,'');
+ if(digits.length>=10&&digits.length<=15)return 'd'+normPhone(digits)+'@dist.eshterak.app';  // رقم موبايل
+ const n=handleNorm(raw);                                          // اسم
+ let x=2166136261;for(let i=0;i<n.length;i++){x^=n.charCodeAt(i);x=Math.imul(x,16777619)>>>0}
+ return 'd'+x.toString(36)+'@dist.eshterak.app';
+}
 let M={t:0,g:[],err:false,loading:false};
 let mode=null,tab='sub',ownerTab='reqs',sel=null,msg='',S=null,O={reqs:[],subs:[],plans:[],pay:{},dists:[],msgs:[],codes:[]},P=null,UID=null,CH=[],chatWith=null,promo=null,pmsg='',imgFile=null,busy=false;
 const IDLE=30*60e3;let lastAct=Date.now();['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now();localStorage.setItem('lastAct',String(lastAct))},{passive:true}));
@@ -89,7 +106,8 @@ function shell(title,sub,body){const nav=mode==='owner'?[['owner','📋','الإ
  return `<header><h1>${title}</h1><p>${sub||''}</p></header><main>${an}${body}</main><nav>${nav.map(n=>`<a class="${tab===n[0]?'on':''}" onclick="go('${n[0]}')"><b>${n[1]}</b>${n[2]}${n[0]==='chat'?`<i class="nbc" id="nbc" ${unreadN()?'':'style="display:none"'}>${unreadN()}</i>`:''}</a>`).join('')}</nav>`}
 async function go(t){if(t==='out'){await sb.auth.signOut();localStorage.removeItem('cred');mode=null;S=null;msg='';return render()}if(t==='chat'&&mode==='owner')chatWith=null;tab=t;msg='';render();scrollTo(0,0);}
 function loginScreen(){return `<header style="padding-top:50px;padding-bottom:36px"><h1 style="font-size:26px">${APP_NAME} · المالك</h1><p>دخول المالك والموزعين</p></header><main>
-<div class="card"><label>الإيميل</label><input id="em" type="email" dir="ltr" style="text-align:right"><label>كلمة السر</label><input id="pw" type="password" dir="ltr" style="text-align:right"><button onclick="ownerLogin()">دخول</button>
+<div class="card"><label>الاسم أو رقم الموبايل</label><input id="em" type="text" placeholder="زي ما المالك كتبهملك" style="text-align:right"><label>كلمة السر</label><input id="pw" type="password" dir="ltr" style="text-align:right"><button onclick="ownerLogin()">دخول</button>
+<p class="sub" style="margin-top:6px">الموزع بيدخل بالاسم أو رقم الموبايل اللي المالك سجّله بيه. المالك الرئيسي يقدر يدخل بإيميله.</p>
 <p style="color:var(--r);font-size:13px;margin-top:8px">${msg}</p></div></main>`}
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // ===== المباريات =====
@@ -157,7 +175,7 @@ function matchesScreen(){if(mView==='st')return shell('جدول المباريا
 // ===== المالك / الموزع =====
 const cred=()=>JSON.parse(localStorage.getItem('cred')||'null');
 const isAdmin=()=>!!(P&&P.is_admin);
-async function ownerLogin(){const{error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error){msg='الإيميل أو كلمة السر غلط.';return render()}
+async function ownerLogin(){const id=$('#em').value.trim(),em=handleToEmail(id);if(!em){msg='اكتب الاسم أو رقم الموبايل.';return render()}const{error}=await sb.auth.signInWithPassword({email:em,password:$('#pw').value});if(error){msg='الاسم/الرقم أو كلمة السر غلط.';return render()}
  if(!await startOwner()){await sb.auth.signOut();msg='حسابك مش مفعّل. كلّم المالك الرئيسي.';return render()}mode='owner';tab='owner';render()}
 async function startOwner(){const{data}=await sb.auth.getSession();UID=data.session&&data.session.user.id;if(!UID)return false;await loadOwner();P=O.dists.find(d=>d.id===UID)||null;if(P&&P.active)initOwnerPush();return !!(P&&P.active)}
 async function loadMsgs(){const r=await sb.from('messages').select('*').order('created_at',{ascending:false}).limit(500);if(r.data)O.msgs=r.data.slice().reverse()}
@@ -211,7 +229,7 @@ function _ownBase(){const due=O.subs.filter(s=>left({exp:s.exp_date})<=3).length
   ${isAdmin()?`<div class="card"><h3>حسب الموزع</h3>${O.dists.map(d=>{const l=A.filter(r=>subDistId(r.phone)===d.id);return`<div class="req row"><span><b>${esc(d.name)}</b><br><span class="sub">الشهر ده ${sum(cm,l)} · اللي فات ${sum(lm,l)}</span></span><b style="color:var(--g)">${l.reduce((a,r)=>a+r.amount,0)} ج</b></div>`}).join('')}<div class="row" style="padding-top:8px"><b>الإجمالي كله</b><b style="color:var(--g)">${A.reduce((a,r)=>a+r.amount,0)} ج</b></div></div>`:''}
   <div class="card"><h3>سجل المدفوعات</h3>${A.slice(0,50).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}<br><span class="sub">${esc(plan(r.plan_id).name)} · ${iso(new Date(r.decided_at||r.created_at))}${r.promo_code?' · كود '+esc(r.promo_code):''}${isAdmin()?' · '+esc(distName(subDistId(r.phone))):''}</span></span><b style="color:var(--g)">${r.amount} ج</b></div>`).join('')||'<p class="sub">لسه مفيش مدفوعات متوافق عليها.</p>'}</div><div class="note">المبلغ بيتسجّل بسعر الباقة بعد الخصم وقت الموافقة. ده سجل داخلي للتطبيق مش كشف حساب.</div>`}
  if(ownerTab==='dist'&&isAdmin()){b=`<div class="card"><h3>الموزعين (${O.dists.length})</h3>${O.dists.map(d=>{const ss=O.subs.filter(s=>s.distributor_id===d.id),tot=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&subDistId(r.phone)===d.id).reduce((a,r)=>a+r.amount,0);return`<div class="req"><div class="row"><span><b>${esc(d.name)}</b> ${d.is_admin?'<span class="badge b-wait">رئيسي</span>':''}<br><span class="sub">${ss.length} مشترك · دخل ${tot} ج</span></span><span class="badge ${d.active?'b-ok':'b-bad'}">${d.active?'شغّال':'موقوف'}</span></div>${d.is_admin?'':`<button class="sm ${d.active?'red':''}" style="margin-top:6px" onclick="toggleDist('${d.id}',${!d.active})">${d.active?'إيقاف الدخول':'تفعيل'}</button><div class="row" style="margin-top:6px"><input id="rp_${d.id}" placeholder="كلمة سر جديدة (8 على الأقل)" dir="ltr" style="margin:0;text-align:right"><button class="sm sec" onclick="resetDist('${d.id}')">تغيير</button></div>`}</div>`}).join('')}</div>
-  <div class="card"><h3>إضافة موزع</h3><input id="dn" placeholder="اسم الموزع"><input id="de" type="email" placeholder="إيميل الموزع" dir="ltr" style="text-align:right"><input id="dp" type="text" placeholder="كلمة سر للموزع (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="addDist()">إضافة الموزع</button><p class="sub" style="margin-top:6px">الموزع بيدخل من رابط تطبيق المالك بالإيميل وكلمة السر دي، وتقدر تغيّرها له من هنا.</p></div><div class="note">الموزع بيشوف مشتركينه بس. لو وقفته مش هيعرف يدخل، ومشتركينه فاضلين. تقدر تنقلهم لموزع تاني من قائمة المشتركين.</div>`}
+  <div class="card"><h3>إضافة موزع</h3><input id="dn" placeholder="اسم الموزع"><input id="de" type="text" inputmode="tel" placeholder="رقم موبايل الموزع (أو اسمه للدخول)" dir="ltr" style="text-align:right"><input id="dp" type="text" placeholder="كلمة سر للموزع (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="addDist()">إضافة الموزع</button><p class="sub" style="margin-top:6px">الموزع بيدخل من رابط تطبيق المالك بالرقم اللي كتبته هنا (أو الاسم) وكلمة السر. من غير إيميل خالص. وتقدر تغيّر كلمة السر له من هنا في أي وقت.</p></div><div class="note">الموزع بيشوف مشتركينه بس. لو وقفته مش هيعرف يدخل، ومشتركينه فاضلين. تقدر تنقلهم لموزع تاني من قائمة المشتركين.</div>`}
  if(ownerTab==='set'){const pp=P||{};b=`<div class="card"><h3>تغيير كلمة السر بتاعتي</h3><input id="npw" type="password" placeholder="كلمة السر الجديدة (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="changePw()">حفظ</button></div><div class="card"><h3>بيانات الدفع بتاعتك (بتظهر لمشتركينك)</h3><label>عنوان إنستاباي</label><input id="s1" value="${esc(pp.instapay||'')}" dir="ltr" style="text-align:right"><label>اسم المحفظة</label><input id="s2" value="${esc(pp.wallet_name||'')}"><label>رقم المحفظة</label><input id="s3" value="${esc(pp.wallet||'')}" dir="ltr" style="text-align:right"><label>ملاحظة</label><input id="s4" value="${esc(pp.note||'')}"><label>رقم واتساب للدعم (بيظهر للمشتركين)</label><input id="s5" value="${esc(pp.support_whatsapp||'')}" dir="ltr" style="text-align:right" placeholder="01XXXXXXXXX"><button onclick="savePay()">حفظ</button></div>
   <div class="card"><h3>إعلان لمشتركينك</h3><input id="an" value="${esc(pp.announcement||'')}" placeholder="مثال: عرض لحد آخر الشهر"><div class="row"><button class="sm" style="flex:1" onclick="saveAnn(1)">نشر</button><button class="sm sec" style="flex:1" onclick="saveAnn(0)">مسح</button></div></div>
   <div class="card"><h3>أكواد الخصم</h3>${O.codes.map(c=>`<div class="req row"><span><b dir="ltr">${esc(c.code)}</b> · ${c.percent}%${c.early_only?' · للتجديد المبكر':''}${c.expires_on?' · لحد '+c.expires_on:''}<br><span class="sub">${c.distributor_id?esc(distName(c.distributor_id)):'عام لكل المشتركين'}</span></span><span><button class="sm ${c.active?'sec':''}" onclick="toggleCode('${esc(c.code)}',${!c.active})">${c.active?'إيقاف':'تفعيل'}</button> <button class="sm red" onclick="delCode('${esc(c.code)}')">✕</button></span></div>`).join('')||'<p class="sub">مفيش أكواد.</p>'}
@@ -233,7 +251,7 @@ function subsListHtml(){const f=subFilter,q=subQ.trim().toLowerCase(),qn=macN(q)
   <button class="sm" style="margin:0;padding:9px 14px;font-size:13.5px;flex:1" onclick="renewMonths('${s.phone}')">🔄 تجديد</button>
  </div>
  ${isAdmin()&&O.dists.length>1?`<select onchange="reassign('${s.phone}',this.value)" style="margin:6px 0 0;font-size:14px">${O.dists.map(x=>`<option value="${x.id}" ${x.id===s.distributor_id?'selected':''}>موزع: ${esc(x.name)}</option>`).join('')}</select>`:''}
- <div class="row" style="margin-top:6px;justify-content:flex-start;flex-wrap:wrap">${d<=3?`<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير واتساب</a>`:''}<button class="sm sec" onclick="openHist('${s.phone}')">🧾 سجل</button><a class="sm sec" style="text-decoration:none" target="_blank" rel="noopener" href="javascript:waInvite('${s.phone}')">📨 دعوة</a><button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm red" onclick="delSub('${s.phone}')">حذف</button></div></div>`}).join('')||'<p class="sub">مفيش مشتركين هنا.</p>'}
+ <div class="row" style="margin-top:6px;justify-content:flex-start;flex-wrap:wrap"><button class="sm sec" onclick="editSub('${s.phone}')">✏️ تعديل</button>${d<=3?`<a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير واتساب</a>`:''}<button class="sm sec" onclick="openHist('${s.phone}')">🧾 سجل</button><a class="sm sec" style="text-decoration:none" target="_blank" rel="noopener" href="javascript:waInvite('${s.phone}')">📨 دعوة</a><button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm red" onclick="delSub('${s.phone}')">حذف</button></div></div>`}).join('')||'<p class="sub">مفيش مشتركين هنا.</p>'}
 async function dbOk(p,m){const{error}=await p;if(error){toast(error.code==='23505'?'ده مسجّل قبل كده (الرقم أو الكود)':'حصلت مشكلة: '+(error.message||'').slice(0,60));return false}if(m)toast(m);return true}
 async function setMac(p,el){const m=normMac(el.value);if(m===null){toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');el.value=(O.subs.find(x=>x.phone===p)||{}).mac||'';return}
  if(await dbOk(sb.from('subscribers').update({mac:m}).eq('phone',p),'تم حفظ الـ MAC ✅')){el.value=m;(O.subs.find(x=>x.phone===p)||{}).mac=m}}
@@ -273,9 +291,9 @@ async function addCode(){const c=$('#cc').value.trim().toUpperCase().replace(/[^
 async function toggleCode(c,v){await dbOk(sb.from('promo_codes').update({active:v}).eq('code',c));await loadOwner();render()}
 async function delCode(c){if(confirm('مسح الكود؟')){await dbOk(sb.from('promo_codes').delete().eq('code',c));await loadOwner();render()}}
 async function callFn(body){const{data,error}=await sb.functions.invoke(FN_NAME,{body});if(error){let m='';try{const j=await error.context.json();m=j.error||''}catch(e){}return{error:m||'network'}}return data&&data.error?{error:data.error}:{data}}
-const FERR={not_allowed:'مش مسموح، ده للمالك الرئيسي بس',email_exists:'الإيميل ده مسجّل قبل كده',bad_email:'الإيميل مش صحيح',bad_name:'اكتب اسم الموزع',weak_password:'كلمة السر لازم 8 حروف أو أرقام على الأقل',not_found:'الموزع مش موجود',network:'الدالة مش شغّالة لسه أو في مشكلة اتصال. اتأكد من خطوة Edge Function.',server:'حصلت مشكلة في السيرفر، جرّب تاني'};
+const FERR={not_allowed:'مش مسموح، ده للمالك الرئيسي بس',email_exists:'الرقم أو الاسم ده مسجّل قبل كده، جرّب رقم تاني',bad_email:'الإيميل مش صحيح',bad_name:'اكتب اسم الموزع',weak_password:'كلمة السر لازم 8 حروف أو أرقام على الأقل',not_found:'الموزع مش موجود',network:'الدالة مش شغّالة لسه أو في مشكلة اتصال. اتأكد من خطوة Edge Function.',server:'حصلت مشكلة في السيرفر، جرّب تاني'};
 let dBusy=false;
-async function addDist(){if(dBusy)return;const n=$('#dn').value.trim(),e=$('#de').value.trim(),p=$('#dp').value;if(!n||!e||!p)return toast('اكتب الاسم والإيميل وكلمة السر');if(p.length<8)return toast(FERR.weak_password);dBusy=true;const r=await callFn({action:'add',name:n,email:e,password:p});dBusy=false;if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');toast('تمت إضافة الموزع ✅');await loadOwner();render()}
+async function addDist(){if(dBusy)return;const n=$('#dn').value.trim(),h=$('#de').value.trim(),p=$('#dp').value;if(!n||!h||!p)return toast('اكتب الاسم ورقم الموبايل وكلمة السر');if(handleNorm(h).length<3&&!h.includes('@'))return toast('اكتب رقم موبايل صحيح أو اسم واضح');if(p.length<8)return toast(FERR.weak_password);const e=handleToEmail(h);dBusy=true;const r=await callFn({action:'add',name:n,email:e,password:p});dBusy=false;if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');toast('تمت إضافة الموزع ✅');await loadOwner();render()}
 async function resetDist(id){const p=($('#rp_'+id)||{}).value||'';if(p.length<8)return toast(FERR.weak_password);const r=await callFn({action:'reset',id,password:p});if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');$('#rp_'+id).value='';toast('تم تغيير كلمة السر ✅')}
 async function changePw(){const p=$('#npw').value;if(p.length<8)return toast(FERR.weak_password);const{error}=await sb.auth.updateUser({password:p});if(error)return toast('ماتغيّرتش: '+error.message.slice(0,60));$('#npw').value='';toast('تم تغيير كلمة السر ✅')}
 async function toggleDist(id,v){if(await dbOk(sb.from('distributors').update({active:v}).eq('id',id))){await loadOwner();render()}}
@@ -329,6 +347,42 @@ function expiringHtml(){const L=O.subs.filter(s=>{const d=left({exp:s.exp_date})
  return `<div class="card"><h3>بينتهي خلال 3 أيام (${L.length})</h3>${L.map(s=>`<div class="req row"><span><b>${esc(s.name)}</b><br><span class="sub">فاضل ${left({exp:s.exp_date})} يوم · ${esc(s.exp_date)}</span></span><a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير</a></div>`).join('')}</div>`}
 function histHtml(phone){const L=O.reqs.filter(r=>r.phone===phone&&r.status==='approved').sort((a,b)=>new Date(b.decided_at||b.created_at)-new Date(a.decided_at||a.created_at));
  return `<div class="card"><h3>سجل التجديدات</h3>${L.map(r=>`<div class="req"><div class="row"><span>${esc(plan(r.plan_id).name)}<br><span class="sub">${iso(new Date(r.decided_at||r.created_at))}${r.promo_code?' · كود '+esc(r.promo_code):''}${r.ref?' · عملية '+esc(r.ref):''}</span></span><b style="color:var(--g)">${r.amount||reqAmt(r)} ج</b></div>${r.url?`<a href="${r.url}" target="_blank" rel="noopener"><img class="shot" src="${r.url}"></a>`:''}</div>`).join('')||'<p class="sub">مفيش تجديدات مسجّلة للمشترك ده.</p>'}</div>`}
+function editSub(phone){
+ const s=O.subs.find(x=>x.phone===phone);if(!s)return toast('المشترك مش موجود');
+ let ov=document.getElementById('eov');if(ov)ov.remove();
+ ov=document.createElement('div');ov.id='eov';
+ ov.style.cssText='position:fixed;inset:0;background:#0006;z-index:30;overflow:auto;padding:16px';
+ ov.innerHTML=`<div style="background:#fff;border-radius:16px;padding:14px;max-width:520px;margin:20px auto">
+ <div class="row"><h3>تعديل بيانات المشترك</h3><button class="sm sec" onclick="document.getElementById('eov').remove()">إغلاق</button></div>
+ <label>الاسم</label><input id="e_name" value="${esc(s.name||'')}">
+ <label>رقم الموبايل</label><input id="e_phone" value="${esc(s.phone)}" dir="ltr" style="text-align:right;background:#f1f5f9;color:#64748b" disabled>
+ <p class="sub" style="margin:2px 0 8px">الرقم مش بيتعدل من هنا لأنه مفتاح السجل. لو غلط: احذف المشترك وأضفه من جديد.</p>
+ <label>الكود السري (بيتدى للمشترك)</label><input id="e_pin" value="${esc(s.pin||'')}" dir="ltr" inputmode="numeric" style="text-align:right">
+ <label>MAC الجهاز (اختياري)</label><input id="e_mac" value="${esc(s.mac||'')}" dir="ltr" placeholder="AA:BB:CC:DD:EE:FF" style="text-align:left;font-family:monospace">
+ <label>ملاحظة خاصة (المشترك مش بيشوفها)</label><input id="e_note" value="${esc(s.note||'')}">
+ <div class="row" style="gap:8px"><div style="flex:1"><label>بداية الاشتراك</label><input id="e_start" type="date" value="${s.start_date||''}"></div><div style="flex:1"><label>تاريخ الانتهاء</label><input id="e_exp" type="date" value="${s.exp_date||''}"></div></div>
+ ${isAdmin()&&O.dists.length>1?`<label>الموزع المسؤول</label><select id="e_dist">${O.dists.map(d=>`<option value="${d.id}" ${d.id===s.distributor_id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
+ <button style="margin-top:12px" onclick="saveSubEdit('${s.phone}')">حفظ التعديلات</button>
+ <button class="sm sec" style="margin-top:8px;width:100%" onclick="document.getElementById('eov').remove()">إلغاء</button>
+ </div>`;
+ ov.onclick=e=>{if(e.target===ov)ov.remove()};
+ document.body.append(ov);
+}
+async function saveSubEdit(phone){
+ const s=O.subs.find(x=>x.phone===phone);if(!s)return toast('المشترك مش موجود');
+ const name=$('#e_name').value.trim(),pin=$('#e_pin').value.trim(),mac=normMac($('#e_mac').value),
+       note=$('#e_note').value.trim(),st=$('#e_start').value,ex=$('#e_exp').value;
+ if(!name)return toast('اكتب الاسم');
+ if(!/^\d{4,8}$/.test(pin))return toast('الكود السري لازم أرقام من 4 لـ 8');
+ if(mac===null)return toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');
+ if(!ex)return toast('اختار تاريخ الانتهاء');
+ const patch={name:name,pin:pin,mac:mac,note:note,exp_date:ex};
+ if(st)patch.start_date=st;
+ const dd=$('#e_dist');if(dd)patch.distributor_id=dd.value;
+ if(!await dbOk(sb.from('subscribers').update(patch).eq('phone',phone),'تم حفظ بيانات المشترك ✅'))return;
+ const e=document.getElementById('eov');if(e)e.remove();
+ await loadOwner();render();
+}
 function openHist(phone){const s=O.subs.find(x=>x.phone===phone)||{name:phone};
  const ov=document.createElement('div');ov.id='hov';ov.style.cssText='position:fixed;inset:0;background:#0006;z-index:20;overflow:auto;padding:16px';
  ov.innerHTML=`<div style="background:#fff;border-radius:16px;padding:14px;max-width:520px;margin:30px auto"><div class="row"><h3>${esc(s.name)}</h3><button class="sm sec" onclick="document.getElementById('hov').remove()">إغلاق</button></div>${histHtml(phone)}</div>`;
