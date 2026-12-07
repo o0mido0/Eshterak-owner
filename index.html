@@ -81,6 +81,11 @@ let APP_NAME='اشتراكي';document.title=APP_NAME+' · المالك';
 const FN_NAME='rapid-responder';
 const SUPABASE_URL='https://mwmrzxlzmnyyqvphfejv.supabase.co', SUPABASE_ANON_KEY='sb_publishable_liXJNmlgl9r4dbBFvha4MA_W6sFvbfF';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+// ===== توافق: لو الدوال (RPC) مش موجودة في قاعدة البيانات، بنقرأ الجداول زي النسخة القديمة =====
+function rpcMissing(r){const e=r&&r.error;if(!e)return false;const m=String(e.message||'');return e.code==='PGRST202'||e.status===404||/schema cache|does not exist|Could not find the function/i.test(m)}
+async function rpcSafe(name,args){try{const r=await sb.rpc(name,args||{});if(rpcMissing(r))return {data:null,error:null,missing:true};return r}catch(e){return {data:null,error:{message:String((e&&e.message)||e)},missing:true}}}
+async function settingsRow(){try{const s=await sb.from('settings').select('*').eq('id',1).limit(1);return (s.data&&s.data[0])||null}catch(e){return null}}
+async function selfDist(){try{const d=await sb.from('distributors').select('*').eq('id',UID).limit(1);return (d.data&&d.data[0])||null}catch(e){return null}}
 // ===== كود المالك: كل نسخة من التطبيق بتخص مالك واحد (ولو حبيت تختبر كود تاني: ?o=CODE) =====
 const OWNER_CODE=(new URLSearchParams(location.search).get('o')||'MIDO01').trim().toUpperCase();
 let OCTX=null,INVITE_ON=false;
@@ -419,14 +424,20 @@ async function ownerLogin(){gReset();const id=$('#em').value.trim(),pw=$('#pw').
  let{error}=await sb.auth.signInWithPassword({email:em,password:pw});
  if(error&&!id.includes('@')){
   // موزع/مالك بإيميل مختلف (مثلاً نفس رقم الموبايل عند مالك تاني): بندوّر على الإيميل بتاعه في الخدمة دي
-  const r=await sb.rpc('dist_login_email',{p_name:id,p_owner:OWNER_CODE});
-  if(!r.error&&r.data&&r.data!==em){const r2=await sb.auth.signInWithPassword({email:r.data,password:pw});error=r2.error}}
+  const r=await rpcSafe('dist_login_email',{p_name:id,p_owner:OWNER_CODE});
+  let alt=(r&&r.data)||null;
+  if(r&&r.missing){try{const q=await sb.from('distributors').select('id,name,phone,email').limit(300);const nn=String(id).replace(/\D/g,'');
+    const hit=(q.data||[]).find(x=>x&&((x.name&&String(x.name).trim()===id)||(nn&&x.phone&&String(x.phone).replace(/\D/g,'').slice(-9)===nn.slice(-9))));
+    if(hit&&hit.email)alt=hit.email}catch(e){}}
+  if(alt&&alt!==em){const r2=await sb.auth.signInWithPassword({email:alt,password:pw});error=r2.error}}
  if(error){msg='الاسم/الرقم أو كلمة السر غلط.';return render()}
  const st=await startOwner();
  if(st!=='ok'){await sb.auth.signOut();msg=st==='revoked'?'اشتراكك في الخدمة موقوف. كلّم الدعم.':st==='inactive'?'حسابك متوقف. كلّم الدعم.':'حسابك مش مفعّل. كلّم الدعم.';return render()}
  rememberOwner(id);mode='owner';tab='owner';render()}
 async function startOwner(){const{data}=await sb.auth.getSession();UID=data.session&&data.session.user.id;if(!UID)return 'none';
- let c=null;try{const r=await sb.rpc('owner_ctx');c=r.data||null}catch(e){c=null}
+ let c=null;{const r=await rpcSafe('owner_ctx');c=r.data||null;
+  if(!c){const me=await selfDist(),sr=await settingsRow();
+   c=me?{status:(me.revoked?'revoked':(me.active?'ok':'inactive')),brand:(sr&&sr.brand)||null}:{status:'none'}}}
  OCTX=c;
  if(!c||c.status==='none')return 'none';
  if(c.status==='revoked')return 'revoked';
@@ -441,7 +452,7 @@ async function loadOwner(){const[r,s,p,st,d,pc,ss,un]=await Promise.all([
   sb.from('settings').select('*').eq('id',1).limit(1),
   sb.from('distributors').select('*').order('created_at'),
   sb.from('promo_codes').select('*').order('created_at',{ascending:false}),
-  sb.rpc('owner_stats'),
+  rpcSafe('owner_stats'),
   sb.from('messages').select('id,phone,from_owner,body,created_at,seen').eq('from_owner',false).eq('seen',false).order('created_at',{ascending:false}).limit(200)]);
  O={reqs:r.data||[],subs:s.data||[],plans:p.data||[],pay:(st.data&&st.data[0])||{},dists:d.data||[],msgs:(un.data||[]).slice().reverse(),codes:pc.data||[],st:(ss&&ss.data)||null};
  O.cut={subs:(s.data||[]).length>=1500,reqs:(r.data||[]).length>=300};
@@ -576,7 +587,16 @@ let dBusy=false;
 async function addDist(){if(dBusy)return;const n=$('#dn').value.trim(),h=$('#de').value.trim(),p=$('#dp').value;if(!n||!h||!p)return toast('اكتب الاسم ورقم الموبايل وكلمة السر');if(handleNorm(h).length<3&&!h.includes('@'))return toast('اكتب رقم موبايل صحيح أو اسم واضح');if(p.length<8)return toast(FERR.weak_password);const e=handleToEmail(h);dBusy=true;const r=await callFn({action:'add',name:n,email:e,password:p});dBusy=false;if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');toast('تمت إضافة الموزع ✅');await loadOwner();render()}
 async function resetDist(id){const p=($('#rp_'+id)||{}).value||'';if(p.length<8)return toast(FERR.weak_password);const r=await callFn({action:'reset',id,password:p});if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');$('#rp_'+id).value='';toast('تم تغيير كلمة السر ✅')}
 async function changePw(){const p=$('#npw').value;if(p.length<8)return toast(FERR.weak_password);const{error}=await sb.auth.updateUser({password:p});if(error)return toast('ماتغيّرتش: '+error.message.slice(0,60));$('#npw').value='';toast('تم تغيير كلمة السر ✅')}
-async function saveBrand(){const el=$('#bn'),v=el?String(el.value||'').trim():'';if(!v)return toast('اكتب اسم الخدمة');const{data,error}=await sb.rpc('owner_set_brand',{p_name:v});if(error)return toast('ماتغيّرش: '+String(error.message||'').slice(0,60));const st=data&&data.status;if(st==='ok'){setBrand(data.brand);render();return toast('اتغيّر ✅')}toast(st==='too_long'?'الاسم طويل (40 حرف كتير)':'ماتغيّرش')}
+async function saveBrand(){const el=$('#bn'),v=el?String(el.value||'').trim():'';if(!v)return toast('اكتب اسم الخدمة');
+ const r=await rpcSafe('owner_set_brand',{p_name:v}),data=r.data,error=r.error;
+ if(r.missing){
+  if(v.length>40)return toast('الاسم طويل (40 حرف كتير)');
+  const w=await sb.from('settings').update({brand:v}).eq('id',1);
+  if(w.error)return toast('ماتغيّرش: '+String(w.error.message||'').slice(0,60));
+  setBrand(v);render();return toast('اتغيّر ✅')}
+ if(error)return toast('ماتغيّرش: '+String(error.message||'').slice(0,60));
+ const st=data&&data.status;if(st==='ok'){setBrand(data.brand);render();return toast('اتغيّر ✅')}
+ toast(st==='too_long'?'الاسم طويل (40 حرف كتير)':'ماتغيّرش')}
 function askDelDist(id){delDistId=id;delDistTo=UID||'';delBusy=false;render()}
 function cancelDelDist(){delDistId=null;delDistTo='';delBusy=false;render()}
 function delDistHtml(){if(!delDistId)return'';
@@ -785,8 +805,11 @@ function gClean(o){const r=Object.assign({},o);delete r.url;delete r.subscribers
 // النسخة بقت من السيرفر: owner_dump بترجّع بيانات المالك ده بس، وowner_restore هي اللي بتكتب.
 // كده مستحيل نسخة تروح لمالك تاني، والملف القديم اللي من غير كود خدمة بيترفض.
 async function gSnapshot(){
- const r=await sb.rpc('owner_dump');
- const d=r.data;if(!d)throw new Error('مش قادر يجهّز النسخة');
+ const r=await rpcSafe('owner_dump');
+ let d=r.data;
+ if(!d){const[a1,b1,c1,p1,k1,d1,s1]=await Promise.all([sb.from('subscribers').select('*'),sb.from('requests').select('*'),sb.from('messages').select('*'),sb.from('plans').select('*'),sb.from('promo_codes').select('*'),sb.from('distributors').select('*'),sb.from('settings').select('*').eq('id',1).limit(1)]);
+  d={subs:a1.data||[],reqs:b1.data||[],msgs:c1.data||[],plans:p1.data||[],codes:k1.data||[],dists:d1.data||[],settings:(s1.data&&s1.data[0])||null,owner_code:OWNER_CODE,kind:isAdmin()?'full':'partial'}}
+ if(!d)throw new Error('مش قادر يجهّز النسخة');
  const data={subs:d.subs||[],reqs:d.reqs||[],msgs:d.msgs||[],plans:d.plans||[],codes:d.codes||[],dists:d.dists||[],settings:d.settings||null};
  return {app:'eshterak-owner',v:2,owner_code:d.owner_code,kind:d.kind||'full',at:new Date().toISOString(),
   who:{id:UID,name:(P&&P.name)||'',admin:(d.kind||'full')==='full'},
@@ -905,7 +928,7 @@ function render(){const a=$('#app');if(mode!=='sub'&&mode!=='owner'){a.innerHTML
  a.innerHTML=tab==='chat'?(mode==='owner'?ownerChat():subChat()):tab==='matches'?matchesScreen():mode==='owner'?ownerScreen():tab==='renew'?renewScreen():subScreen();
  const cm=$('#cm');if(cm)cm.scrollTop=cm.scrollHeight}
 (async()=>{
- try{const{data:ps}=await sb.rpc('portal_status',{p_owner:OWNER_CODE});if(ps&&ps.ok){INVITE_ON=!!ps.invite;if(ps.brand)setBrand(ps.brand)}}catch(e){}
+ try{const{data:ps}=await rpcSafe('portal_status',{p_owner:OWNER_CODE});if(ps&&ps.ok){INVITE_ON=!!ps.invite;if(ps.brand)setBrand(ps.brand)}else{const sr=await settingsRow();if(sr){INVITE_ON=!!(sr.invite||sr.invite_on);if(sr.brand)setBrand(sr.brand)}}}catch(e){}
  const{data}=await sb.auth.getSession();const la=+localStorage.getItem('lastAct')||0;
  if(data.session&&!keepIn()&&Date.now()-la>IDLE){await sb.auth.signOut()}
  else if(data.session){const st=await startOwner();if(st==='ok'){mode='owner';tab='owner';lastUn=unreadN()}else{await sb.auth.signOut();msg=st==='revoked'?'اشتراكك في الخدمة موقوف. كلّم الدعم.':st==='inactive'?'حسابك متوقف. كلّم الدعم.':''}}
