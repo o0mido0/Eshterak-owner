@@ -61,15 +61,30 @@ nav a b{display:block;font-size:20px}nav a.on{color:var(--g);font-weight:700}
 .tmx{font-size:20px;color:var(--g);display:block;direction:ltr;font-weight:700}
 .upd{font-size:12px;color:var(--m);margin:2px 0 10px;display:flex;justify-content:space-between;align-items:center}
 .upd button{padding:6px 12px;font-size:13px}
+.macline{margin-top:6px;gap:6px;align-items:center;justify-content:flex-start}
+.macv{font-family:monospace;font-size:13.5px;direction:ltr;background:#f1f5f9;border-radius:8px;padding:4px 8px;letter-spacing:.5px}
+.cpbtn{width:auto;padding:6px 10px;font-size:12.5px;background:#ede9fe;color:#4c1d95;font-weight:700;border-radius:9px}
+.nomac{background:#fef3c7;color:#78350f;font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 8px}
+.amtrow{margin-top:10px;gap:8px}
+.amtrow select{flex:1 1 auto;margin:0;min-width:0}
+.amtbox{flex:0 0 92px;display:flex;align-items:center;gap:3px;margin:0}
+.amtbox input{margin:0;padding:9px 4px;font-size:15px;text-align:center;min-width:0}
+.amtbox span{font-size:12px;color:var(--m);flex:0 0 auto}
+.qrbox{background:#fff;padding:6px;border-radius:12px;display:inline-block;margin:10px auto;box-shadow:0 1px 6px #0002}
+.qrbox svg{display:block;width:200px;height:200px}
 </style></head>
 <body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>// ===== املا القيمتين دول من Supabase > Project Settings > API (الـ anon key مسموح يتحط في الصفحة، الحماية في RLS) =====
 // ===== اسم التطبيق: غيّره هنا بس =====
-const APP_NAME='اشتراكي';document.title=APP_NAME+' · المالك';
+let APP_NAME='اشتراكي';document.title=APP_NAME+' · المالك';
 // اسم دالة Supabase اللي بتضيف الموزعين (زي ما هو في Edge Functions)
 const FN_NAME='rapid-responder';
 const SUPABASE_URL='https://mwmrzxlzmnyyqvphfejv.supabase.co', SUPABASE_ANON_KEY='sb_publishable_liXJNmlgl9r4dbBFvha4MA_W6sFvbfF';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+// ===== كود المالك: كل نسخة من التطبيق بتخص مالك واحد (ولو حبيت تختبر كود تاني: ?o=CODE) =====
+const OWNER_CODE=(new URLSearchParams(location.search).get('o')||'MIDO01').trim().toUpperCase();
+let OCTX=null,INVITE_ON=false;
+function setBrand(b){if(!b)return;APP_NAME=b;document.title=b+' · المالك'}
 const DAY=864e5,$=s=>document.querySelector(s);
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
 const iso=t=>new Date(t).toISOString().slice(0,10);
@@ -100,6 +115,194 @@ let mode=null,tab='sub',ownerTab='reqs',sel=null,msg='',S=null,O={reqs:[],subs:[
 const IDLE=30*60e3;let lastAct=Date.now();['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now();localStorage.setItem('lastAct',String(lastAct))},{passive:true}));
 const left=s=>Math.ceil((ts(s.exp)-today())/DAY);
 const status=s=>{const d=left(s);return d<0?['منتهي','b-bad']:d<=7?['ينتهي قريبًا','b-warn']:['فعّال','b-ok']};
+// Minimal QR encoder: byte mode, ECC level M, versions 1..5. Returns {size, m:[rows of 0/1]}
+function qrMatrix(text,forceMask){
+  const bytes=Array.from(new TextEncoder().encode(String(text)));
+  const CAP=[0,16,28,44,64,86];           // data codewords, ECC M, v1..v5
+  const BLK={1:[[26,16,10]],2:[[44,28,16]],3:[[70,44,26]],4:[[50,32,18],[50,32,18]],5:[[67,43,24],[67,43,24]]};
+  const ALIGN={1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30]};
+  let v=0;
+  for(let k=1;k<=5;k++){ if(12+8*bytes.length<=CAP[k]*8){v=k;break} }
+  if(!v)throw new Error('too long');
+
+  // ---- bit buffer: mode 0100 + 8-bit length + data
+  const bits=[];
+  const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1)};
+  push(4,4); push(bytes.length,8); for(const b of bytes) push(b,8);
+  const capBits=CAP[v]*8;
+  for(let i=0;i<4&&bits.length<capBits;i++)bits.push(0);
+  while(bits.length%8)bits.push(0);
+  const dataCw=[];
+  for(let i=0;i<bits.length;i+=8){let x=0;for(let j=0;j<8;j++)x=(x<<1)|bits[i+j];dataCw.push(x)}
+  for(let pad=0;dataCw.length<CAP[v];pad++)dataCw.push(pad%2?0x11:0xEC);
+
+  // ---- Reed-Solomon
+  const EXP=new Array(512),LOG=new Array(256);
+  for(let i=0,x=1;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&0x100)x^=0x11D}
+  for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+  const mul=(a,b)=>(a===0||b===0)?0:EXP[LOG[a]+LOG[b]];
+  const rsGen=n=>{let g=[1];for(let i=0;i<n;i++){const ng=new Array(g.length+1).fill(0);for(let j=0;j<g.length;j++){ng[j]^=mul(g[j],1);ng[j+1]^=mul(g[j],EXP[i])}g=ng}return g};
+  const rsEnc=(data,n)=>{const g=rsGen(n),res=new Array(n).fill(0);
+    for(const b of data){const f=b^res[0];res.shift();res.push(0);for(let i=0;i<n;i++)res[i]^=mul(g[i+1],f)}
+    return res};
+
+  // ---- blocks + interleave
+  const blocks=BLK[v], eccLen=blocks[0][2];
+  const dBlocks=[],eBlocks=[]; let p=0;
+  for(const[,dLen] of blocks){const d=dataCw.slice(p,p+dLen);p+=dLen;dBlocks.push(d);eBlocks.push(rsEnc(d,eccLen))}
+  const final=[];
+  const maxD=Math.max(...dBlocks.map(b=>b.length));
+  for(let i=0;i<maxD;i++)for(const b of dBlocks)if(i<b.length)final.push(b[i]);
+  for(let i=0;i<eccLen;i++)for(const b of eBlocks)final.push(b[i]);
+
+  // ---- matrix
+  const size=17+4*v;
+  const mod=Array.from({length:size},()=>new Array(size).fill(0));
+  const fn=Array.from({length:size},()=>new Array(size).fill(false));
+  const setFn=(x,y,val)=>{mod[y][x]=val?1:0;fn[y][x]=true};
+
+  // finders + separators
+  const finder=(cx,cy)=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const x=cx+dx,y=cy+dy; if(x<0||y<0||x>=size||y>=size)continue;
+    const d=Math.max(Math.abs(dx),Math.abs(dy));
+    setFn(x,y,d!==2&&d<=3?1:0)}};
+  finder(3,3);finder(size-4,3);finder(3,size-4);
+
+  // timing
+  for(let i=0;i<size;i++){if(!fn[6][i])setFn(i,6,i%2===0?1:0);if(!fn[i][6])setFn(6,i,i%2===0?1:0)}
+
+  // alignment
+  const al=ALIGN[v];
+  for(let i=0;i<al.length;i++)for(let j=0;j<al.length;j++){
+    if((i===0&&j===0)||(i===0&&j===al.length-1)||(i===al.length-1&&j===0))continue;
+    const cx=al[i],cy=al[j];
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const d=Math.max(Math.abs(dx),Math.abs(dy)); setFn(cx+dx,cy+dy,d===1?0:1)}
+  }
+
+  // reserve format areas
+  for(let i=0;i<9;i++){if(!fn[i][8])setFn(8,i,0);if(!fn[8][i])setFn(i,8,0)}
+  for(let i=0;i<8;i++){if(!fn[size-1-i][8])setFn(8,size-1-i,0);if(!fn[8][size-1-i])setFn(size-1-i,8,0)}
+  setFn(8,size-8,1); // dark module
+
+  // data placement
+  let bi=0;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(let vert=0;vert<size;vert++){
+      for(let j=0;j<2;j++){
+        const x=right-j, up=((right+1)&2)===0, y=up?size-1-vert:vert;
+        if(fn[y][x])continue;
+        if(bi<final.length*8){mod[y][x]=(final[bi>>>3]>>>(7-(bi&7)))&1;bi++}
+        else mod[y][x]=0;
+      }
+    }
+  }
+
+  // mask + format
+  const maskFn=(x,y,m)=>{
+    switch(m){
+      case 0:return (x+y)%2===0;
+      case 1:return y%2===0;
+      case 2:return x%3===0;
+      case 3:return (x+y)%3===0;
+      case 4:return (Math.floor(x/3)+Math.floor(y/2))%2===0;
+      case 5:return (x*y)%2+(x*y)%3===0;
+      case 6:return ((x*y)%2+(x*y)%3)%2===0;
+      default:return (((x+y)%2)+((x*y)%3))%2===0;
+    }
+  };
+  const fmt=(m)=>{const d=m;let rem=d;for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>>9)&1)*0x537);return ((d<<10)|rem)^0x5412};
+
+  // build masked copy for penalty scoring
+  const build=(m)=>{
+    const g=mod.map(r=>r.slice());
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!fn[y][x]&&maskFn(x,y,m))g[y][x]^=1;
+    return g;
+  };
+  const penalty=(g)=>{
+    let s=0;
+    // rule 1: runs of 5+
+    for(let y=0;y<size;y++){let run=1;for(let x=1;x<size;x++){if(g[y][x]===g[y][x-1])run++;else{if(run>=5)s+=run-2;run=1}}if(run>=5)s+=run-2}
+    for(let x=0;x<size;x++){let run=1;for(let y=1;y<size;y++){if(g[y][x]===g[y-1][x])run++;else{if(run>=5)s+=run-2;run=1}}if(run>=5)s+=run-2}
+    // rule 2: 2x2 blocks
+    for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=g[y][x];if(c===g[y][x+1]&&c===g[y+1][x]&&c===g[y+1][x+1])s+=3}
+    // rule 3: 1:1:3:1:1 patterns with 4 light modules
+    const pat=[1,0,1,1,1,0,1], pat2=[0,0,0,0];
+    const hasPat=(arr,i)=>{for(let k=0;k<7;k++)if(arr[i+k]!==pat[k])return false;return true};
+    const hasLight=(arr,i)=>{for(let k=0;k<4;k++)if(arr[i+k]!==0)return false;return true};
+    for(let y=0;y<size;y++){
+      const row=g[y];
+      for(let x=0;x+6<size;x++)if(hasPat(row,x)){
+        if(x>=4&&hasLight(row,x-4))s+=40; else if(x+10<size&&hasLight(row,x+7))s+=40;
+      }
+    }
+    for(let x=0;x<size;x++){
+      const col=[];for(let y=0;y<size;y++)col.push(g[y][x]);
+      for(let y=0;y+6<size;y++)if(hasPat(col,y)){
+        if(y>=4&&hasLight(col,y-4))s+=40; else if(y+10<size&&hasLight(col,y+7))s+=40;
+      }
+    }
+    // rule 4: dark ratio
+    let dark=0;for(let y=0;y<size;y++)for(let x=0;x<size;x++)dark+=g[y][x];
+    const total=size*size, k=Math.ceil(Math.abs(dark*20-total*10)/total)-1;
+    s+=Math.max(0,k)*10;
+    return s;
+  };
+
+  let bestM=0,bestScore=Infinity;
+  for(let m=0;m<8;m++){const sc=penalty(build(m));if(sc<bestScore){bestScore=sc;bestM=m}}
+  if(forceMask!=null)bestM=forceMask;
+  const out=build(bestM);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(fn[y][x])out[y][x]=mod[y][x];
+  drawFmtOn(out,bestM);
+  function drawFmtOn(g,m){
+    const b=fmt(m),bit=i=>((b>>>i)&1)===1;
+    for(let i=0;i<=5;i++)g[i][8]=bit(i)?1:0;
+    g[7][8]=bit(6)?1:0;g[8][8]=bit(7)?1:0;g[8][7]=bit(8)?1:0;
+    for(let i=9;i<15;i++)g[8][14-i]=bit(i)?1:0;
+    for(let i=0;i<8;i++)g[8][size-1-i]=bit(i)?1:0;
+    for(let i=8;i<15;i++)g[size-15+i][8]=bit(i)?1:0;
+    g[size-8][8]=1;
+  }
+  return {size,m:out,mask:bestM};
+}
+
+
+// ===== v3: نسخ / مبالغ / علامة اللوحة / كارت المشترك / QR =====
+async function copyText(t,msg){const s=String(t||'');try{await navigator.clipboard.writeText(s);toast(msg||'اتنسخ ✅');return}catch(e){}
+ try{const a=document.createElement('textarea');a.value=s;a.style.cssText='position:fixed;top:-1000px;left:0;opacity:0';document.body.append(a);a.select();a.setSelectionRange(0,999999);const ok=document.execCommand('copy');a.remove();toast(ok?(msg||'اتنسخ ✅'):'مقدرتش أنسخ، احدد النص بإيدك')}catch(e2){toast('مقدرتش أنسخ، احدد النص بإيدك')}}
+const planForMonths=n=>{const L=(O.plans||[]).slice().sort((a,b)=>a.days-b.days);return L.find(x=>Math.abs(x.days-n*30)<=6)||L[0]||null};
+const priceForMonths=n=>{const L=(O.plans||[]).slice().sort((a,b)=>a.days-b.days);if(!L.length)return 0;const p=L.find(x=>Math.abs(x.days-n*30)<=6);if(p)return +(p.price||0);const m=L.find(x=>x.days>=28&&x.days<=31)||L[0];return (+(m.price||0))*n};
+function setAmt(p){const el=$('#mn_'+p),box=$('#ma_'+p);if(el&&box)box.value=priceForMonths(Math.min(12,Math.max(1,parseInt(el.value,10)||1)))}
+const panelKey=()=>'panelDone_'+(UID||'x');
+function panelMap(){try{const j=JSON.parse(localStorage.getItem(panelKey())||'null');return (j&&typeof j==='object')?j:null}catch(e){return null}}
+function panelSeed(){const m=panelMap();if(m)return m;const seed={};for(const r of (O.reqs||[]))if(r.status==='approved')seed[r.phone]=String(r.decided_at||r.created_at||'');try{localStorage.setItem(panelKey(),JSON.stringify(seed))}catch(e){}return seed}
+function needsPanel(){panelSeed();const m=panelMap()||{};return (O.reqs||[]).filter(r=>r.status==='approved'&&String(r.decided_at||r.created_at||'')!==String(m[r.phone]||''))}
+function markPanel(phone,at){const m=panelMap()||{};m[phone]=String(at||'');try{localStorage.setItem(panelKey(),JSON.stringify(m))}catch(e){}render();toast('اتعلم إنه اتعمل في اللوحة ✅')}
+function panelListHtml(){const L=needsPanel();if(!L.length)return'';
+ return `<div class="card"><h3>محتاج لوحة (${L.length})</h3>${L.map(r=>{const s=O.subs.find(x=>x.phone===r.phone)||{},nm=(r.subscribers&&r.subscribers.name)||s.name||r.phone;
+  return `<div class="req"><div class="row"><span><b>${esc(nm)}</b><br><span class="sub">${esc(plan(r.plan_id).name)} · ${iso(new Date(r.decided_at||r.created_at))}${r.amount!=null?' · '+r.amount+' ج':''}</span></span>${s.mac?`<span class="macv">${esc(s.mac)}</span>`:'<span class="nomac">من غير MAC</span>'}</div>
+  <div class="row" style="margin-top:8px;gap:8px">${s.mac?`<button class="sm cpbtn" style="flex:1" onclick="copyText('${esc(s.mac)}','اتنسخ الـ MAC ✅')">📋 نسخ MAC</button>`:''}<button class="sm" style="flex:1" onclick="markPanel('${r.phone}','${esc(String(r.decided_at||r.created_at||''))}')">✓ تم في اللوحة</button></div></div>`}).join('')}
+  <div class="sub" style="margin-top:6px">بيفضل هنا لحد ما تدوس «تم في اللوحة». العلامة محفوظة على الجهاز ده.</div></div>`}
+function subCardText(s){const d=left({exp:s.exp_date});return ['كارت المشترك — '+APP_NAME,'الاسم: '+s.name,'الكود: '+(s.pin||'—'),'MAC: '+(s.mac||'—'),'ينتهي: '+s.exp_date+' ('+d+' يوم)','الموبايل: '+s.phone].join('\n')}
+async function shareCard(p){const s=O.subs.find(x=>x.phone===p);if(!s)return;const t=subCardText(s);
+ if(navigator.share){try{await navigator.share({title:'كارت المشترك',text:t});return}catch(e){if(e&&e.name==='AbortError')return}}
+ copyText(t,'اتنسخ كارت المشترك ✅')}
+function qrSvg(text,px){let r;try{r=qrMatrix(text)}catch(e){return '<div class="sub">الكود طويل على الـ QR</div>'}
+ const n=r.size,q=4,tot=n+q*2;let d='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(r.m[y][x])d+='M'+(x+q)+' '+(y+q)+'h1v1h-1z';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+px+'" height="'+px+'" viewBox="0 0 '+tot+' '+tot+'" shape-rendering="crispEdges"><rect width="'+tot+'" height="'+tot+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'}
+function showQr(p){const s=O.subs.find(x=>x.phone===p);if(!s)return toast('المشترك مش موجود');
+ let ov=document.getElementById('qrov');if(ov)ov.remove();ov=document.createElement('div');ov.id='qrov';
+ ov.style.cssText='position:fixed;inset:0;background:#0006;z-index:30;overflow:auto;padding:16px';
+ ov.innerHTML=`<div style="background:#fff;border-radius:16px;padding:14px;max-width:520px;margin:20px auto;text-align:center">
+  <div class="row"><h3>QR الكود</h3><button class="sm sec" onclick="document.getElementById('qrov').remove()">إغلاق</button></div>
+  <div class="qrbox">${qrSvg(String(s.pin||''),200)}</div>
+  <div style="font-size:26px;font-weight:700;letter-spacing:3px;direction:ltr">${esc(s.pin||'')}</div>
+  <div class="sub" style="margin-top:4px">${esc(s.name)} · ${esc(APP_NAME)}</div>
+  <button class="sm" style="margin-top:10px" onclick="copyText('${esc(s.pin||'')}','اتنسخ الكود ✅')">📋 نسخ الكود</button>
+ </div>`;document.body.append(ov)}
 function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:14px 26px;border-radius:18px;z-index:9;font-size:17px;font-weight:700;max-width:92%;text-align:center;line-height:1.6;box-shadow:0 6px 20px #0004';document.body.append(e);setTimeout(()=>e.remove(),3500)}
 let lastUn=null;function bigNote(t,fn){const e=document.createElement('div');e.className='bn';e.textContent='🔔 '+t;e.onclick=()=>{e.remove();fn&&fn()};document.body.append(e);setTimeout(()=>e.remove(),9000)}
 let rfBusy=false;
@@ -114,11 +317,34 @@ async function refreshApp(){if(rfBusy)return;rfBusy=true;const b=$('#rfb');if(b)
 function shell(title,sub,body){const nav=mode==='owner'?[['owner','📋','الإدارة'],['chat','💬','الرسائل'],['matches','⚽','المباريات'],['out','🚪','خروج']]:[];
  const an='';
  return `<header style="position:relative"><button class="rfb" id="rfb" onclick="refreshApp()">🔄 تحديث</button><h1>${title}</h1><p>${sub||''}</p></header><main>${an}${body}</main><nav>${nav.map(n=>`<a class="${tab===n[0]?'on':''}" onclick="go('${n[0]}')"><b>${n[1]}</b>${n[2]}${n[0]==='chat'?`<i class="nbc" id="nbc" ${unreadN()?'':'style="display:none"'}>${unreadN()}</i>`:''}</a>`).join('')}</nav>`}
-async function go(t){if(t==='out'){await sb.auth.signOut();localStorage.removeItem('cred');localStorage.removeItem('keepIn');mode=null;S=null;msg='';return render()}if(t==='chat'&&mode==='owner')chatWith=null;tab=t;msg='';render();scrollTo(0,0);}
-function loginScreen(){return `<header style="padding-top:50px;padding-bottom:36px"><h1 style="font-size:26px">${APP_NAME} · المالك</h1><p>دخول المالك والموزعين</p></header><main>
+async function go(t){if(t==='out'){await sb.auth.signOut();gReset();localStorage.removeItem('cred');localStorage.removeItem('keepIn');mode=null;S=null;msg='';return render()}if(t==='chat'&&mode==='owner'){chatWith=null;try{await loadMsgs()}catch(e){}}tab=t;msg='';render();scrollTo(0,0);}
+let AUTHMODE='login',signBusy=false;
+function loginScreen(){
+ if(AUTHMODE==='signup')return `<header style="padding-top:40px;padding-bottom:24px"><h1 style="font-size:24px">افتح حسابك كمالك</h1><p>مشتركينك وبياناتك لوحدك، ومحدش بيشوفهم</p></header><main>
+<div class="card"><label>اسمك أو اسم الخدمة</label><input id="sn" placeholder="مثال: اشتراكي أسيوط"><label>الإيميل</label><input id="se" type="email" dir="ltr" style="text-align:right"><label>رقم الموبايل</label><input id="sp" dir="ltr" style="text-align:right" placeholder="01XXXXXXXXX"><label>كلمة السر (8 حروف على الأقل)</label><input id="spw" type="password" dir="ltr" style="text-align:right">${INVITE_ON?`<label>كود الدعوة</label><input id="si" dir="ltr" style="text-align:right" value="${esc(new URLSearchParams(location.search).get('i')||'')}">`:''}
+<button onclick="ownerSignup()" ${signBusy?'disabled':''}>${signBusy?'بيتعمل...':'إنشاء الحساب'}</button>
+<p style="color:var(--r);font-size:13px;margin-top:8px">${msg}</p>
+<p class="sub" style="margin-top:10px">عندك حساب؟ <a onclick="AUTHMODE='login';msg='';render()" style="cursor:pointer;color:var(--g);font-weight:700">دخول</a></p></div></main>`;
+ return `<header style="padding-top:50px;padding-bottom:36px"><h1 style="font-size:26px">${APP_NAME} · المالك</h1><p>دخول المالك والموزعين</p></header><main>
 <div class="card"><label>الاسم أو رقم الموبايل</label><input id="em" type="text" placeholder="زي ما المالك كتبهملك" value="${esc(savedOwner().i||'')}" style="text-align:right"><label>كلمة السر</label><input id="pw" type="password" dir="ltr" style="text-align:right"><label style="display:flex;align-items:center;gap:8px;margin:10px 0 4px"><input id="rem" type="checkbox" style="width:auto;margin:0" ${localStorage.getItem('noRemO')==='1'?'':'checked'}> تذكرني (يفضل داخل التطبيق ومحفوظ اسمك. كلمة السر مش بتتخزّن)</label><button onclick="ownerLogin()">دخول</button>
-<p class="sub" style="margin-top:6px">الموزع بيدخل بالاسم أو رقم الموبايل اللي المالك سجّله بيه. المالك الرئيسي يقدر يدخل بإيميله.</p>
-<p style="color:var(--r);font-size:13px;margin-top:8px">${msg}</p></div></main>`}
+<p class="sub" style="margin-top:6px">الموزع بيدخل بالاسم أو رقم الموبايل اللي المالك سجّله بيه. المالك يقدر يدخل بإيميله.</p>
+<p style="color:var(--r);font-size:13px;margin-top:8px">${msg}</p>
+<p class="sub" style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px">مالك جديد؟ <a onclick="AUTHMODE='signup';msg='';render()" style="cursor:pointer;color:var(--g);font-weight:700">افتح حساب</a></p></div></main>`}
+async function ownerSignup(){
+ if(signBusy)return;
+ const n=$('#sn').value.trim(),e=$('#se').value.trim().toLowerCase(),ph=normPhone($('#sp').value.trim()),pw=$('#spw').value,inv=($('#si')?$('#si').value.trim():'');
+ if(!n||!e||!pw){msg='اكتب الاسم والإيميل وكلمة السر.';return render()}
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){msg='الإيميل مش مظبوط.';return render()}
+ if(!/^01[0-9]{9}$/.test(ph)){msg='رقم الموبايل لازم يكون 01XXXXXXXXX.';return render()}
+ if(pw.length<8){msg='كلمة السر 8 حروف على الأقل.';return render()}
+ signBusy=true;render();
+ const{data,error}=await sb.auth.signUp({email:e,password:pw,options:{data:{kind:'owner',name:n,phone:ph,invite:inv}}});
+ signBusy=false;
+ if(error){msg=/already|exists/i.test(error.message||'')?'الإيميل ده مسجّل قبل كده. جرّب تدخل.':'مقدرتش أفتح الحساب: '+String(error.message||'').slice(0,70);return render()}
+ if(!data.session){AUTHMODE='login';msg='';render();return toast('افتح إيميلك وأكّد الحساب، وبعدين ادخل')}
+ const st=await startOwner();
+ if(st!=='ok'){await sb.auth.signOut();msg='الحساب اتفتح بس مش مفعّل. كلّم الدعم.';return render()}
+ mode='owner';tab='owner';msg='';render()}
 try{const x=JSON.parse(localStorage.getItem('savedOwner')||'null');if(x&&(x.p!==undefined)){delete x.p;localStorage.setItem('savedOwner',JSON.stringify(x))}}catch(e){}
 const keepIn=()=>localStorage.getItem('keepIn')==='1';
 const savedOwner=()=>{try{return JSON.parse(localStorage.getItem('savedOwner')||'{}')||{}}catch(e){return{}}};
@@ -189,27 +415,44 @@ function matchesScreen(){if(mView==='st')return shell('جدول المباريا
 const cred=()=>JSON.parse(localStorage.getItem('cred')||'null');
 const isAdmin=()=>!!(P&&P.is_admin);
 function rememberOwner(id){const r=$('#rem');const on=!r||r.checked;try{if(on){localStorage.setItem('savedOwner',JSON.stringify({i:id}));localStorage.removeItem('noRemO');localStorage.setItem('keepIn','1')}else{localStorage.removeItem('savedOwner');localStorage.setItem('noRemO','1');localStorage.removeItem('keepIn')}}catch(e){}}
-async function ownerLogin(){const id=$('#em').value.trim(),pw=$('#pw').value,em=handleToEmail(id);if(!em){msg='اكتب الاسم أو رقم الموبايل.';return render()}
+async function ownerLogin(){gReset();const id=$('#em').value.trim(),pw=$('#pw').value,em=handleToEmail(id);if(!em){msg='اكتب الاسم أو رقم الموبايل.';return render()}
  let{error}=await sb.auth.signInWithPassword({email:em,password:pw});
  if(error&&!id.includes('@')){
-  // موزع قديم اتعمل بإيميل حقيقي: ندوّر على إيميله بالاسم
-  const r=await sb.rpc('dist_login_email',{p_name:id});
-  if(r.error){const m=String(r.error.message||'');
-   msg=/schema cache|does not exist|Could not find/i.test(m)?'الاسم/الرقم أو كلمة السر غلط. لو الموزع قديم: شغّل migration-12.sql في Supabase، أو ادخل بالإيميل بتاعه.':'حصلت مشكلة في الاتصال. جرّب تاني.';return render()}
-  if(r.data&&r.data!==em){const r2=await sb.auth.signInWithPassword({email:r.data,password:pw});error=r2.error}}
+  // موزع/مالك بإيميل مختلف (مثلاً نفس رقم الموبايل عند مالك تاني): بندوّر على الإيميل بتاعه في الخدمة دي
+  const r=await sb.rpc('dist_login_email',{p_name:id,p_owner:OWNER_CODE});
+  if(!r.error&&r.data&&r.data!==em){const r2=await sb.auth.signInWithPassword({email:r.data,password:pw});error=r2.error}}
  if(error){msg='الاسم/الرقم أو كلمة السر غلط.';return render()}
- if(!await startOwner()){await sb.auth.signOut();msg='حسابك مش مفعّل. كلّم المالك الرئيسي.';return render()}rememberOwner(id);mode='owner';tab='owner';render()}
-async function startOwner(){const{data}=await sb.auth.getSession();UID=data.session&&data.session.user.id;if(!UID)return false;await loadOwner();P=O.dists.find(d=>d.id===UID)||null;if(P&&P.active)initOwnerPush();return !!(P&&P.active)}
-async function loadMsgs(){const r=await sb.from('messages').select('*').order('created_at',{ascending:false}).limit(500);if(r.data)O.msgs=r.data.slice().reverse()}
-async function loadOwner(){const[r,s,p,st,d,ms,pc]=await Promise.all([sb.from('requests').select('*,subscribers(name)').order('created_at',{ascending:false}),sb.from('subscribers').select('*').order('name'),sb.from('plans').select('*').order('sort'),sb.from('settings').select('*').eq('id',1).single(),sb.from('distributors').select('*').order('created_at'),sb.from('messages').select('*').order('created_at',{ascending:false}).limit(500),sb.from('promo_codes').select('*').order('created_at',{ascending:false})]);
- O={reqs:r.data||[],subs:s.data||[],plans:p.data||[],pay:st.data||{},dists:d.data||[],msgs:(ms.data||[]).slice().reverse(),codes:pc.data||[]};
+ const st=await startOwner();
+ if(st!=='ok'){await sb.auth.signOut();msg=st==='revoked'?'اشتراكك في الخدمة موقوف. كلّم الدعم.':st==='inactive'?'حسابك متوقف. كلّم الدعم.':'حسابك مش مفعّل. كلّم الدعم.';return render()}
+ rememberOwner(id);mode='owner';tab='owner';render()}
+async function startOwner(){const{data}=await sb.auth.getSession();UID=data.session&&data.session.user.id;if(!UID)return 'none';
+ let c=null;try{const r=await sb.rpc('owner_ctx');c=r.data||null}catch(e){c=null}
+ OCTX=c;
+ if(!c||c.status==='none')return 'none';
+ if(c.status==='revoked')return 'revoked';
+ if(c.status==='inactive')return 'inactive';
+ setBrand(c.brand);
+ await loadOwner();P=O.dists.find(d=>d.id===UID)||null;if(P&&P.active)initOwnerPush();return (P&&P.active)?'ok':'inactive'}
+async function loadMsgs(){const r=await sb.from('messages').select('id,phone,from_owner,body,created_at,seen').order('created_at',{ascending:false}).limit(200);if(r.data)O.msgs=r.data.slice().reverse()}
+async function loadOwner(){const[r,s,p,st,d,pc,ss,un]=await Promise.all([
+  sb.from('requests').select('id,phone,plan_id,status,amount,ref,img_path,promo_code,promo_percent,created_at,decided_at,subscribers(name)').order('created_at',{ascending:false}).limit(300),
+  sb.from('subscribers').select('phone,name,pin,mac,note,start_date,exp_date,distributor_id,fav_team').order('name').limit(1500),
+  sb.from('plans').select('*').order('sort'),
+  sb.from('settings').select('*').eq('id',1).limit(1),
+  sb.from('distributors').select('*').order('created_at'),
+  sb.from('promo_codes').select('*').order('created_at',{ascending:false}),
+  sb.rpc('owner_stats'),
+  sb.from('messages').select('id,phone,from_owner,body,created_at,seen').eq('from_owner',false).eq('seen',false).order('created_at',{ascending:false}).limit(200)]);
+ O={reqs:r.data||[],subs:s.data||[],plans:p.data||[],pay:(st.data&&st.data[0])||{},dists:d.data||[],msgs:(un.data||[]).slice().reverse(),codes:pc.data||[],st:(ss&&ss.data)||null};
+ O.cut={subs:(s.data||[]).length>=1500,reqs:(r.data||[]).length>=300};
  for(const q of O.reqs)if(q.img_path&&q.status==='pending'){const u=await sb.storage.from('receipts').createSignedUrl(q.img_path,3600);q.url=u.data&&u.data.signedUrl}}
 const plan=id=>O.plans.find(p=>p.id===id)||{name:'؟',days:0,price:0};
 const reqAmt=r=>Math.round(plan(r.plan_id).price*(100-(r.promo_percent||0))/100);
 const distName=id=>{const d=O.dists.find(x=>x.id===id);return d?d.name:'—'};
 const subDistId=ph=>{const s=O.subs.find(x=>x.phone===ph);return s&&s.distributor_id};
-const waLink=s=>{const p=normPhone(s.phone),n=p.startsWith('20')?p:'20'+p.replace(/^0/,''),d=left({exp:s.exp_date}),link='';
- const t=d<0?`أهلاً ${s.name}، اشتراكك انتهى من ${-d} يوم. لو حابب تجدده ادخل على التطبيق واختار الباقة.${link}`:d===0?`أهلاً ${s.name}، اشتراكك بينتهي النهاردة. تقدر تجدده من التطبيق.${link}`:`أهلاً ${s.name}، اشتراكك هينتهي بعد ${d} يوم (${s.exp_date}). تقدر تجدده من التطبيق.${link}`;
+const waLink=s=>{const p=normPhone(s.phone),n=p.startsWith('20')?p:'20'+p.replace(/^0/,''),d=left({exp:s.exp_date}),pr=priceForMonths(1),sv=APP_NAME;
+ const t=d<0?`أهلاً ${s.name}، اشتراكك في ${sv} انتهى من ${-d} يوم (${s.exp_date}). التجديد لمدة شهر بـ${pr} ج. تقدر تجدده من تطبيق ${sv}.`
+  :`أهلاً ${s.name}، اشتراكك في ${sv} بينتهي يوم ${s.exp_date}${d===0?' (النهاردة)':` (فاضل ${d} يوم)`}. التجديد لمدة شهر بـ${pr} ج. تقدر تجدده من تطبيق ${sv}.`;
  return 'https://wa.me/'+n+'?text='+encodeURIComponent(t)};
 const monthKey=d=>{const x=new Date(d);return x.getFullYear()*12+x.getMonth()};
 const macN=x=>String(x||'').toLowerCase().replace(/[^0-9a-z]/g,'');
@@ -234,23 +477,28 @@ async function clearAllChats(){const n=O.msgs.length;if(!n)return toast('مفي�
  if(!confirm('تأكيد أخير: مسح كل الدردشات نهائي. متأكد؟'))return;
  if(await dbOk(sb.from('messages').delete().gte('id',0),'اتمسحت كل الدردشات ✅')){await loadMsgs();render()}}
 async function markSeen(p){const un=O.msgs.filter(m=>m.phone===p&&!m.from_owner&&!m.seen);if(!un.length)return;un.forEach(m=>m.seen=true);await sb.from('messages').update({seen:true}).eq('phone',p).eq('from_owner',false);refreshBadge()}
-function openChat(p){tab='chat';chatWith=p;markSeen(p);render()}
+async function openChat(p){tab='chat';chatWith=p;if(!O.msgs.some(m=>m.phone===p)){try{await loadMsgs()}catch(e){}}markSeen(p);render()}
 function ownerChat(){const title=isAdmin()?'الرسائل':'رسائل المشتركين';
  if(!chatWith){const m={};O.msgs.forEach(x=>{(m[x.phone]=m[x.phone]||[]).push(x)});
   const T=Object.entries(m).map(([p,l])=>({p,last:l[l.length-1],un:l.filter(x=>!x.from_owner&&!x.seen).length})).sort((a,b)=>a.last.created_at<b.last.created_at?1:-1);
   return shell(title,'',`<button class="sm red" style="margin-bottom:10px" onclick="clearAllChats()">🗑 مسح كل الدردشات</button><div class="card">${T.map(t=>{const s=O.subs.find(x=>x.phone===t.p)||{name:t.p};return`<div class="req row" onclick="openChat('${t.p}')" style="cursor:pointer"><span><b>${esc(s.name)}</b>${t.un?` <span class="badge b-bad">${t.un}</span>`:''}<br><span class="sub">${esc(t.last.body.slice(0,40))}</span></span><span class="sub">${fmtT(t.last.created_at)}</span></div>`}).join('')||'<p class="sub">مفيش رسائل لسه. تقدر تبدأ محادثة من زرار "💬 رسالة" في قائمة المشتركين.</p>'}</div>`)}
  const s=O.subs.find(x=>x.phone===chatWith)||{name:chatWith};
  return shell(esc(s.name),chatWith,`<div class="row" style="margin-bottom:10px;justify-content:flex-start"><button class="sec sm" onclick="chatWith=null;render()">→ كل المحادثات</button><button class="sm red" onclick="clearChat()">🗑 مسح الدردشة دي</button></div><div class="card" style="padding:8px"><div id="cm" class="cm">${bubblesHtml()}</div></div><div class="row"><input id="cin" maxlength="500" placeholder="اكتب ردّك..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter')sendMsg()"><button class="sm" onclick="sendMsg()">إرسال</button></div>`)}
-function statsHtml(){const ds=O.subs.map(s=>left({exp:s.exp_date})),act=ds.filter(d=>d>=0).length,soon=ds.filter(d=>d>=0&&d<=7).length,exp=ds.filter(d=>d<0).length,pend=O.reqs.filter(r=>r.status==='pending').length,cm=monthKey(Date.now()),inc=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&monthKey(r.decided_at||r.created_at)===cm).reduce((a,r)=>a+r.amount,0);
+function statsHtml(){const st=O.st||{},ds=O.subs.map(s=>left({exp:s.exp_date})),cm=monthKey(Date.now()),
+ act=st.active!=null?st.active:ds.filter(d=>d>=0).length,
+ soon=st.soon!=null?st.soon:ds.filter(d=>d>=0&&d<=7).length,
+ exp=st.expired!=null?st.expired:ds.filter(d=>d<0).length,
+ pend=st.pending!=null?st.pending:O.reqs.filter(r=>r.status==='pending').length,
+ inc=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&monthKey(r.decided_at||r.created_at)===cm).reduce((a,r)=>a+(+r.amount||0),0);
  const c=(n,l,k)=>`<div class="st"><b${k?` style="color:${k}"`:''}>${n}</b><span>${l}</span></div>`;
  return `<div class="stats">${c(act,'فعّال')}${c(soon,'ينتهي خلال 7 أيام','var(--o)')}${c(exp,'منتهي','var(--r)')}${c(pend,'طلبات معلّقة')}${c(inc+' ج','دخل الشهر ده')}${c(unreadN(),'رسائل جديدة')}</div>`}
 function _ownBase(){const due=O.subs.filter(s=>left({exp:s.exp_date})<=3).length;
- const T=[['reqs','الطلبات'],['subs','المشتركين'+(due?` (${due})`:'')],['pay','المدفوعات'],...(isAdmin()?[['dist','الموزعين']]:[]),['set','الإعدادات']];
+ const T=[['reqs','الطلبات'],['subs','المشتركين'+(due?` (${due})`:'')],['pay','المدفوعات'],...(isAdmin()?[['dist','الموزعين']]:[]),['backup','النسخ'],['set','الإعدادات']];
  const tb=`<div class="tabs">${T.map(t=>`<button style="padding:9px 2px;font-size:12px" class="${ownerTab===t[0]?'':'sec'}" onclick="ownerTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>`;let b='';
  if(ownerTab==='reqs'){const pe=O.reqs.filter(r=>r.status==='pending'),dn=O.reqs.filter(r=>r.status!=='pending');
-  b=statsHtml()+`<div class="card"><h3>قيد المراجعة (${pe.length})</h3>${pe.map(r=>`<div class="req"><div class="row"><span><b>${esc(r.subscribers?r.subscribers.name:r.phone)}</b><br><span class="sub" dir="ltr">${r.phone}</span></span><b style="color:var(--g)">${esc(plan(r.plan_id).name)} · ${reqAmt(r)} ج</b></div>${r.promo_code?`<p class="sub">كود <b>${esc(r.promo_code)}</b> (خصم ${r.promo_percent}%) · السعر الأصلي ${plan(r.plan_id).price}</p>`:''}${isAdmin()?`<p class="sub">الموزع: ${esc(distName(subDistId(r.phone)))}</p>`:''}${r.ref?`<p class="sub">رقم العملية: <b dir="ltr">${esc(r.ref)}</b></p>`:''}${r.url?`<a href="${r.url}" target="_blank"><img class="shot" src="${r.url}"></a>`:''}<div class="row" style="margin-top:10px"><button class="sm" style="flex:1" onclick="decide(${r.id},1)">✓ موافقة (${reqAmt(r)} ج)</button><button class="sm red" style="flex:1" onclick="decide(${r.id},0)">✕ رفض</button></div></div>`).join('')||'<p class="sub">مفيش طلبات.</p>'}</div><div class="card"><h3>اتراجعت</h3>${dn.slice(0,20).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}</span><span class="badge ${r.status==='approved'?'b-ok':'b-bad'}">${r.status==='approved'?'تمت الموافقة':'مرفوض'}</span></div>`).join('')||'—'}</div><div class="note">الموافقة بتحدّث التاريخ في التطبيق بس. التجديد في لوحتك لسه بإيدك.</div>`}
- if(ownerTab==='subs'){const f=subFilter,cnt=k=>O.subs.filter(s=>{const d=left({exp:s.exp_date});return k==='soon'?d>=0&&d<=7:d<0}).length;
-  b=`<div class="tabs">${[['all','الكل ('+O.subs.length+')'],['soon','ينتهي قريباً ('+cnt('soon')+')'],['exp','منتهي ('+cnt('exp')+')']].map(t=>`<button class="sm ${f===t[0]?'':'sec'}" style="flex:1;padding:8px 2px;font-size:12.5px" onclick="subFilter='${t[0]}';render()">${t[1]}</button>`).join('')}</div>
+  b=statsHtml()+panelListHtml()+`<div class="card"><h3>قيد المراجعة (${pe.length})</h3>${pe.map(r=>`<div class="req"><div class="row"><span><b>${esc(r.subscribers?r.subscribers.name:r.phone)}</b><br><span class="sub" dir="ltr">${r.phone}</span></span><b style="color:var(--g)">${esc(plan(r.plan_id).name)} · ${reqAmt(r)} ج</b></div>${r.promo_code?`<p class="sub">كود <b>${esc(r.promo_code)}</b> (خصم ${r.promo_percent}%) · السعر الأصلي ${plan(r.plan_id).price}</p>`:''}${isAdmin()?`<p class="sub">الموزع: ${esc(distName(subDistId(r.phone)))}</p>`:''}${r.ref?`<p class="sub">رقم العملية: <b dir="ltr">${esc(r.ref)}</b></p>`:''}${r.url?`<a href="${r.url}" target="_blank"><img class="shot" src="${r.url}"></a>`:''}<div class="row" style="margin-top:10px"><button class="sm" style="flex:1" onclick="decide(${r.id},1)">✓ موافقة (${reqAmt(r)} ج)</button><button class="sm red" style="flex:1" onclick="decide(${r.id},0)">✕ رفض</button></div></div>`).join('')||'<p class="sub">مفيش طلبات.</p>'}</div><div class="card"><h3>اتراجعت</h3>${dn.slice(0,20).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}</span><span class="badge ${r.status==='approved'?'b-ok':'b-bad'}">${r.status==='approved'?'تمت الموافقة':'مرفوض'}</span></div>`).join('')||'—'}</div><div class="note">الموافقة بتحدّث التاريخ في التطبيق بس. التجديد في لوحتك لسه بإيدك — والمشترك بيفضل في «محتاج لوحة» لحد ما تأكد إنك عملته.</div>`}
+ if(ownerTab==='subs'){const f=subFilter,cnt=k=>O.subs.filter(s=>{const d=left({exp:s.exp_date});return k==='soon'?d>=0&&d<=7:k==='nomac'?!s.mac:d<0}).length;
+  b=`<div class="tabs">${[['all','الكل ('+O.subs.length+')'],['soon','ينتهي قريباً ('+cnt('soon')+')'],['exp','منتهي ('+cnt('exp')+')'],['nomac','من غير MAC ('+cnt('nomac')+')']].map(t=>`<button class="sm ${f===t[0]?'':'sec'}" style="flex:1;padding:8px 2px;font-size:12.5px" onclick="subFilter='${t[0]}';render()">${t[1]}</button>`).join('')}</div>
   <div class="card"><div class="row" style="margin-bottom:8px;justify-content:flex-start"><button class="sm sec" onclick="exportCsv('subs')">⬇️ تصدير المشتركين (Excel)</button><button class="sm sec" onclick="exportCsv('pay')">⬇️ المدفوعات</button></div>
   ${isAdmin()&&O.dists.length>1?`<select onchange="subDist=this.value;$('#sl').innerHTML=subsListHtml()" style="margin-top:0"><option value="all">كل الموزعين</option>${O.dists.map(d=>`<option value="${d.id}" ${subDist===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
   <input id="sq" placeholder="🔍 بحث بالاسم أو الموبايل أو الـ MAC" value="${esc(subQ)}" oninput="subQ=this.value;$('#sl').innerHTML=subsListHtml()" style="margin-top:0"><div id="sl">${subsListHtml()}</div>
@@ -258,32 +506,35 @@ function _ownBase(){const due=O.subs.filter(s=>left({exp:s.exp_date})<=3).length
   ${isAdmin()?`<select id="nd">${O.dists.map(d=>`<option value="${d.id}" ${d.id===UID?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}<button class="sm" onclick="addSub()">إضافة</button></div><div class="note">زرار واتساب بيفتح الرسالة جاهزة وإنت اللي بتدوس إرسال. مفيش إرسال أوتوماتيك.</div>`}
  if(ownerTab==='pay'){const A=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null),cm=monthKey(Date.now()),lm=cm-1,dk=r=>monthKey(r.decided_at||r.created_at),sum=(k,l)=>(l||A).filter(r=>dk(r)===k).reduce((a,r)=>a+r.amount,0),cn=k=>A.filter(r=>dk(r)===k).length;
   b=`<div class="row" style="gap:10px"><div class="card" style="flex:1"><div class="sub">الشهر ده</div><div class="big" style="font-size:28px">${sum(cm)}</div><div class="sub">ج.م · ${cn(cm)} تجديد</div></div><div class="card" style="flex:1"><div class="sub">الشهر اللي فات</div><div class="big" style="font-size:28px">${sum(lm)}</div><div class="sub">ج.م · ${cn(lm)} تجديد</div></div></div>
-  ${isAdmin()?`<div class="card"><h3>حسب الموزع</h3>${O.dists.map(d=>{const l=A.filter(r=>subDistId(r.phone)===d.id);return`<div class="req row"><span><b>${esc(d.name)}</b><br><span class="sub">الشهر ده ${sum(cm,l)} · اللي فات ${sum(lm,l)}</span></span><b style="color:var(--g)">${l.reduce((a,r)=>a+r.amount,0)} ج</b></div>`}).join('')}<div class="row" style="padding-top:8px"><b>الإجمالي كله</b><b style="color:var(--g)">${A.reduce((a,r)=>a+r.amount,0)} ج</b></div></div>`:''}
+  ${isAdmin()?`<div class="card"><h3>حساب الموزعين — الشهر ده</h3>${O.dists.map(d=>{const ss=O.subs.filter(s=>s.distributor_id===d.id),l=A.filter(r=>subDistId(r.phone)===d.id),lc=l.filter(r=>dk(r)===cm);return`<div class="req"><div class="row"><span><b>${esc(d.name)}</b>${d.is_admin?' <span class="badge b-wait" style="font-size:11px">رئيسي</span>':''}<br><span class="sub">${ss.length} مشترك · ${lc.length} تجديد الشهر ده</span></span><span style="text-align:left"><b style="color:var(--g)">${sum(cm,l)} ج</b><br><span class="sub">تحصيل الشهر ده</span></span></div><div class="sub">الشهر اللي فات: ${sum(lm,l)} ج · ${l.filter(r=>dk(r)===lm).length} تجديد</div></div>`}).join('')}<div class="row" style="padding-top:8px"><b>إجمالي الشهر ده</b><b style="color:var(--g)">${sum(cm)} ج</b></div><div class="row"><span class="sub">إجمالي كل المدفوعات</span><span class="sub">${A.reduce((a,r)=>a+r.amount,0)} ج</span></div><div class="sub" style="margin-top:6px">الأرقام دي إجمالي اللي اتجدد لمشتركين كل موزع، مش نسبة. المبلغ بيتسجل لما توافق على طلب أو تجدد بإيدك من تاب المشتركين.</div></div>`:''}
   <div class="card"><h3>سجل المدفوعات</h3>${A.slice(0,50).map(r=>`<div class="req row"><span>${esc(r.subscribers?r.subscribers.name:r.phone)}<br><span class="sub">${esc(plan(r.plan_id).name)} · ${iso(new Date(r.decided_at||r.created_at))}${r.promo_code?' · كود '+esc(r.promo_code):''}${isAdmin()?' · '+esc(distName(subDistId(r.phone))):''}</span></span><b style="color:var(--g)">${r.amount} ج</b></div>`).join('')||'<p class="sub">لسه مفيش مدفوعات متوافق عليها.</p>'}</div><div class="note">المبلغ بيتسجّل بسعر الباقة بعد الخصم وقت الموافقة. ده سجل داخلي للتطبيق مش كشف حساب.</div>`}
  if(ownerTab==='dist'&&isAdmin()){b=`<div class="card"><h3>الموزعين (${O.dists.length})</h3>${O.dists.map(d=>{const ss=O.subs.filter(s=>s.distributor_id===d.id),tot=O.reqs.filter(r=>r.status==='approved'&&r.amount!=null&&subDistId(r.phone)===d.id).reduce((a,r)=>a+r.amount,0);return`<div class="req"><div class="row"><span><b>${esc(d.name)}</b> ${d.is_admin?'<span class="badge b-wait">رئيسي</span>':''}<br><span class="sub">${ss.length} مشترك · دخل ${tot} ج</span></span><span class="badge ${d.active?'b-ok':'b-bad'}">${d.active?'شغّال':'موقوف'}</span></div>${d.is_admin?'':`<button class="sm ${d.active?'red':''}" style="margin-top:6px" onclick="toggleDist('${d.id}',${!d.active})">${d.active?'إيقاف الدخول':'تفعيل'}</button><button class="sm red" style="margin-top:6px;margin-inline-start:6px" onclick="askDelDist('${d.id}')">🗑 حذف</button><div class="row" style="margin-top:6px"><input id="rp_${d.id}" placeholder="كلمة سر جديدة (8 على الأقل)" dir="ltr" style="margin:0;text-align:right"><button class="sm sec" onclick="resetDist('${d.id}')">تغيير</button></div>`}</div>`}).join('')}</div>
   ${delDistHtml()}<div class="card"><h3>إضافة موزع</h3><input id="dn" placeholder="اسم الموزع"><input id="de" type="text" inputmode="tel" placeholder="رقم موبايل الموزع (أو اسمه للدخول)" dir="ltr" style="text-align:right"><input id="dp" type="text" placeholder="كلمة سر للموزع (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="addDist()">إضافة الموزع</button><p class="sub" style="margin-top:6px">الموزع بيدخل من رابط تطبيق المالك بالرقم اللي كتبته هنا (أو الاسم) وكلمة السر. من غير إيميل خالص. وتقدر تغيّر كلمة السر له من هنا في أي وقت.</p></div><div class="note">الموزع بيشوف مشتركينه بس. لو وقفته مش هيعرف يدخل، ومشتركينه فاضلين. تقدر تنقلهم لموزع تاني من قائمة المشتركين.</div>`}
- if(ownerTab==='set'){const pp=P||{};b=`<div class="card"><h3>تغيير كلمة السر بتاعتي</h3><input id="npw" type="password" placeholder="كلمة السر الجديدة (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="changePw()">حفظ</button></div><div class="card"><h3>بيانات الدفع بتاعتك (بتظهر لمشتركينك)</h3><label>عنوان إنستاباي</label><input id="s1" value="${esc(pp.instapay||'')}" dir="ltr" style="text-align:right"><label>اسم المحفظة</label><input id="s2" value="${esc(pp.wallet_name||'')}"><label>رقم المحفظة</label><input id="s3" value="${esc(pp.wallet||'')}" dir="ltr" style="text-align:right"><label>ملاحظة</label><input id="s4" value="${esc(pp.note||'')}"><label>رقم واتساب للدعم (بيظهر للمشتركين)</label><input id="s5" value="${esc(pp.support_whatsapp||'')}" dir="ltr" style="text-align:right" placeholder="01XXXXXXXXX"><button onclick="savePay()">حفظ</button></div>
+ if(ownerTab==='set'){const pp=P||{};b=`<div class="card"><h3>اسم الخدمة اللي بيظهر لمشتركينك</h3><input id="bn" value="${esc(APP_NAME)}" maxlength="40"><button class="sm" onclick="saveBrand()">حفظ</button><div class="sub" style="margin-top:6px">ده الاسم اللي بيظهر في التطبيق. اللوجو واسم الرابط بيتغيّروا في نسخة التطبيق اللي بترفعها.</div></div><div class="card"><h3>تغيير كلمة السر بتاعتي</h3><input id="npw" type="password" placeholder="كلمة السر الجديدة (8 على الأقل)" dir="ltr" style="text-align:right"><button class="sm" onclick="changePw()">حفظ</button></div><div class="card"><h3>بيانات الدفع بتاعتك (بتظهر لمشتركينك)</h3><label>عنوان إنستاباي</label><input id="s1" value="${esc(pp.instapay||'')}" dir="ltr" style="text-align:right"><label>اسم المحفظة</label><input id="s2" value="${esc(pp.wallet_name||'')}"><label>رقم المحفظة</label><input id="s3" value="${esc(pp.wallet||'')}" dir="ltr" style="text-align:right"><label>ملاحظة</label><input id="s4" value="${esc(pp.note||'')}"><label>رقم واتساب للدعم (بيظهر للمشتركين)</label><input id="s5" value="${esc(pp.support_whatsapp||'')}" dir="ltr" style="text-align:right" placeholder="01XXXXXXXXX"><button onclick="savePay()">حفظ</button></div>
   <div class="card"><h3>إعلان لمشتركينك</h3><input id="an" value="${esc(pp.announcement||'')}" placeholder="مثال: عرض لحد آخر الشهر"><div class="row"><button class="sm" style="flex:1" onclick="saveAnn(1)">نشر</button><button class="sm sec" style="flex:1" onclick="saveAnn(0)">مسح</button></div></div>
   <div class="card"><h3>أكواد الخصم</h3>${O.codes.map(c=>`<div class="req row"><span><b dir="ltr">${esc(c.code)}</b> · ${c.percent}%${c.early_only?' · للتجديد المبكر':''}${c.expires_on?' · لحد '+c.expires_on:''}<br><span class="sub">${c.distributor_id?esc(distName(c.distributor_id)):'عام لكل المشتركين'}</span></span><span><button class="sm ${c.active?'sec':''}" onclick="toggleCode('${esc(c.code)}',${!c.active})">${c.active?'إيقاف':'تفعيل'}</button> <button class="sm red" onclick="delCode('${esc(c.code)}')">✕</button></span></div>`).join('')||'<p class="sub">مفيش أكواد.</p>'}
   <label>كود جديد</label><input id="cc" placeholder="مثال: EID10" dir="ltr" style="text-align:right"><div class="row"><input id="cp" type="number" placeholder="نسبة الخصم %" style="flex:1"><input id="ce" type="date" style="flex:1"></div><label><input id="cy" type="checkbox" style="width:auto;margin:0 0 0 6px"> للتجديد المبكر بس (قبل ما الاشتراك ينتهي)</label><button class="sm" style="margin-top:8px" onclick="addCode()">إضافة الكود</button></div>
   ${isAdmin()?`<div class="card"><h3>إعلان عام (لو الموزع مكتبش إعلان)</h3><input id="ag" value="${esc(O.pay.announcement||'')}"><div class="row"><button class="sm" style="flex:1" onclick="saveAnnG(1)">نشر</button><button class="sm sec" style="flex:1" onclick="saveAnnG(0)">مسح</button></div></div>
   <div class="card"><h3>مباريات يدوية (الدوري المصري مثلاً)</h3><p class="sub">سطر لكل مباراة: البطولة|الفريق الأول|الفريق التاني|الوقت|التاريخ (اختياري)<br>مثال: الدوري المصري|الأهلي|الزمالك|21:00|2026-12-05<br>لو ماكتبتش تاريخ، المباراة بتظهر النهاردة بس.</p><textarea id="xm" rows="4" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-size:15px" dir="rtl">${esc(O.pay.extra_matches||'')}</textarea><button style="margin-top:8px" onclick="saveXm()">حفظ</button></div>
   <div class="card"><h3>الباقات والخصومات (لكل الموزعين)</h3>${O.plans.map(p=>`<div class="req"><b>${esc(p.name)} (${p.days} يوم)</b><div class="row"><div><label>السعر</label><input id="pp_${p.id}" type="number" value="${p.price}"></div><div><label>السعر القديم (اختياري)</label><input id="po_${p.id}" type="number" value="${p.old_price||''}"></div></div><label>شارة الخصم (اختياري)</label><input id="pb_${p.id}" value="${esc(p.badge||'')}" placeholder="خصم 10%"></div>`).join('')}<button onclick="savePlans()">حفظ الباقات</button></div>`:''}`}
+ if(ownerTab==='backup'){b=backupHtml()}
  return shell(isAdmin()?'لوحة المالك':'لوحة الموزع'+(P?' · '+esc(P.name):''),'طلبات التجديد والمشتركين',tb+b)}
 function ownerScreen(){const h=_ownBase();if(ownerTab!=='reqs')return h;const i=h.indexOf('</main>');return i<0?h:h.slice(0,i)+expiringHtml()+h.slice(i)}
 let subQ='',subFilter='all',subDist='all';
 let delDistId=null,delDistTo='',delBusy=false;
-function subsListHtml(){const f=subFilter,q=subQ.trim().toLowerCase(),qn=macN(q);
- const L=O.subs.map(s=>({s,d:left({exp:s.exp_date})})).filter(x=>f==='all'||(f==='soon'&&x.d>=0&&x.d<=7)||(f==='exp'&&x.d<0)).filter(x=>subDist==='all'||x.s.distributor_id===subDist).filter(x=>!q||x.s.name.toLowerCase().includes(q)||x.s.phone.includes(q)||(qn&&macN(x.s.mac).includes(qn))).sort((x,y)=>x.d-y.d);
- return L.map(({s,d})=>{const[st,c]=status({exp:s.exp_date}),un=O.msgs.filter(m=>m.phone===s.phone&&!m.from_owner&&!m.seen).length;return`<div class="req sc"><div class="row"><span><b style="font-size:17px">${esc(s.name)}</b>${isAdmin()?` <span class="sub">· ${esc(distName(s.distributor_id))}</span>`:''}</span><span class="badge ${c}">${st}</span></div>
+function subsListHtml(){const f=subFilter,q=subQ.trim().toLowerCase(),qn=macN(q),npSet=new Set(needsPanel().map(r=>r.phone));
+ const L=O.subs.map(s=>({s,d:left({exp:s.exp_date})})).filter(x=>f==='all'||(f==='soon'&&x.d>=0&&x.d<=7)||(f==='exp'&&x.d<0)||(f==='nomac'&&!x.s.mac)).filter(x=>subDist==='all'||x.s.distributor_id===subDist).filter(x=>!q||x.s.name.toLowerCase().includes(q)||x.s.phone.includes(q)||(qn&&macN(x.s.mac).includes(qn))).sort((x,y)=>x.d-y.d);
+ return L.map(({s,d})=>{const[st,c]=status({exp:s.exp_date}),un=O.msgs.filter(m=>m.phone===s.phone&&!m.from_owner&&!m.seen).length,pn=npSet.has(s.phone);return`<div class="req sc"><div class="row"><span><b style="font-size:17px">${esc(s.name)}</b>${isAdmin()?` <span class="sub">· ${esc(distName(s.distributor_id))}</span>`:''}</span><span>${pn?'<span class="badge b-wait" style="font-size:11px;margin-inline-end:4px">⏳ محتاج لوحة</span>':''}<span class="badge ${c}">${st}</span></span></div>
  <div class="row sc2"><span class="sub" dir="ltr">${s.phone} · كود ${esc(s.pin)}</span><span class="sub">ينتهي ${s.exp_date} · <b>${d} يوم</b></span></div>
  ${s.note?`<div class="sub scn">📝 ${esc(s.note)}</div>`:''}
- <div class="row sc3"><select id="mn_${s.phone}">${MONTH_OPTS.map(n=>`<option value="${n}" ${n===1?'selected':''}>${monthLabel(n)}</option>`).join('')}</select><button class="sm" onclick="renewMonths('${s.phone}')">🔄 تجديد</button><button class="sm sec" onclick="editSub('${s.phone}')">✏️ تعديل</button></div>
+ <div class="row macline">${s.mac?`<span class="macv">${esc(s.mac)}</span><button class="cpbtn" onclick="copyText('${esc(s.mac)}','اتنسخ الـ MAC ✅')">📋 نسخ MAC</button>`:`<span class="nomac">⚠️ من غير MAC</span><button class="cpbtn" onclick="editSub('${s.phone}')">+ ضيف MAC</button>`}</div>
+ <div class="row amtrow"><select id="mn_${s.phone}" aria-label="عدد الشهور" onchange="setAmt('${s.phone}')">${MONTH_OPTS.map(n=>`<option value="${n}" ${n===1?'selected':''}>${monthLabel(n)}</option>`).join('')}</select><span class="amtbox"><input id="ma_${s.phone}" type="number" inputmode="numeric" min="0" step="5" aria-label="المبلغ" value="${priceForMonths(1)}"><span>ج</span></span></div>
+ <div class="row" style="margin-top:8px;gap:8px"><button class="sm" style="flex:1" onclick="renewMonths('${s.phone}')">🔄 تجديد</button><button class="sm sec" style="flex:1" onclick="editSub('${s.phone}')">✏️ تعديل</button></div>
  ${d<=3?`<a class="btn sm wa" style="display:block;text-align:center;margin-top:8px" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير واتساب</a>`:''}
  <details class="more"><summary>⋯ المزيد${un?` <span class="badge b-bad">${un}</span>`:''}</summary>
   <div class="row" style="margin:8px 0 6px"><span class="sub">تاريخ الانتهاء</span><input type="date" value="${s.exp_date}" onchange="setExp('${s.phone}',this.value)" style="margin:0;max-width:180px"></div>
   ${isAdmin()&&O.dists.length>1?`<select onchange="reassign('${s.phone}',this.value)" style="margin:0 0 8px;font-size:14px">${O.dists.map(x=>`<option value="${x.id}" ${x.id===s.distributor_id?'selected':''}>موزع: ${esc(x.name)}</option>`).join('')}</select>`:''}
-  <div class="sc4"><button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm sec" onclick="openHist('${s.phone}')">🧾 سجل</button><a class="sm sec" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="javascript:waInvite('${s.phone}')">📨 دعوة</a><button class="sm red" onclick="delSub('${s.phone}')">🗑 حذف</button></div>
+  <div class="sc4"><button class="sm sec" onclick="openChat('${s.phone}')">💬 رسالة${un?` (${un})`:''}</button><button class="sm sec" onclick="openHist('${s.phone}')">🧾 سجل</button><a class="sm sec" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="javascript:waInvite('${s.phone}')">📨 دعوة</a><button class="sm sec" onclick="shareCard('${s.phone}')">📤 كارت المشترك</button><button class="sm sec" onclick="showQr('${s.phone}')">🔳 QR الكود</button><button class="sm red" onclick="delSub('${s.phone}')">🗑 حذف</button></div>
  </details></div>`}).join('')||'<p class="sub">مفيش مشتركين هنا.</p>'}
 async function dbOk(p,m){const{error}=await p;if(error){toast(error.code==='23505'?'ده مسجّل قبل كده (الرقم أو الكود)':'حصلت مشكلة: '+(error.message||'').slice(0,60));return false}if(m)toast(m);return true}
 async function setMac(p,el){const m=normMac(el.value);if(m===null){toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');el.value=(O.subs.find(x=>x.phone===p)||{}).mac||'';return}
@@ -293,23 +544,19 @@ async function reassign(p,id){if(await dbOk(sb.from('subscribers').update({distr
 async function decide(id,ok){const r=O.reqs.find(x=>x.id===id);
  if(ok){const s=O.subs.find(x=>x.phone===r.phone),pl=plan(r.plan_id),base=Math.max(ts(s.exp_date),today());
   if(!await dbOk(sb.from('subscribers').update({start_date:iso(base+DAY/2),exp_date:iso(base+pl.days*DAY+DAY/2)}).eq('phone',r.phone)))return;
-  await dbOk(sb.from('requests').update({status:'approved',amount:reqAmt(r),decided_at:new Date().toISOString()}).eq('id',id))}
- else await dbOk(sb.from('requests').update({status:'rejected',decided_at:new Date().toISOString()}).eq('id',id));
- await loadOwner();render()}
+  if(!await dbOk(sb.from('requests').update({status:'approved',amount:reqAmt(r),decided_at:new Date().toISOString()}).eq('id',id)))return;
+  await loadOwner();render();toast('تمت الموافقة ✅ · المشترك استنى في «محتاج لوحة» لحد ما تجدده هناك')}
+ else{if(!await dbOk(sb.from('requests').update({status:'rejected',decided_at:new Date().toISOString()}).eq('id',id)))return;await loadOwner();render();toast('اترفض')}}
 async function setExp(p,v){if(v)await dbOk(sb.from('subscribers').update({exp_date:v}).eq('phone',p));await loadOwner();render()}
-async function renewMonths(p){
- const s=O.subs.find(x=>x.phone===p);if(!s)return toast('المشترك مش موجود');
+async function renewMonths(p){const s=O.subs.find(x=>x.phone===p);if(!s)return toast('المشترك مش موجود');
  const el=$('#mn_'+p),n=Math.min(12,Math.max(1,parseInt(el&&el.value,10)||1));
- const base=Math.max(ts(s.exp_date),today());
- const nd=iso(addMonths(base,n).getTime()+DAY/2);
- const wasExpired=left({exp:s.exp_date})<0;
- if(!await dbOk(sb.from('subscribers').update({exp_date:nd}).eq('phone',p),'اتجدد '+monthLabel(n)+' ✅ · بينتهي '+nd))return;
- try{const pl=(O.plans||[]).slice().sort((a,b)=>a.days-b.days).find(x=>Math.abs(x.days-n*30)<=6)||(O.plans||[])[0];
-  if(pl)await sb.from('requests').insert({phone:p,plan_id:pl.id,status:'approved',amount:null,decided_at:new Date().toISOString(),ref:'تجديد يدوي ('+monthLabel(n)+')'});
- }catch(e){}
+ const amtEl=$('#ma_'+p);let amt=amtEl?parseInt(String(amtEl.value).replace(/[^\d]/g,''),10):NaN;
+ if(!isFinite(amt)||amt<0)amt=priceForMonths(n);
+ const base=Math.max(ts(s.exp_date),today()),nd=iso(addMonths(base,n).getTime()+DAY/2),wasExpired=left({exp:s.exp_date})<0;
+ if(!await dbOk(sb.from('subscribers').update({exp_date:nd}).eq('phone',p)))return;
+ try{const pl=planForMonths(n);if(pl)await sb.from('requests').insert({phone:p,plan_id:pl.id,status:'approved',amount:amt,decided_at:new Date().toISOString(),ref:'تجديد يدوي ('+monthLabel(n)+')'})}catch(e){}
  await loadOwner();render();
- if(wasExpired)toast('تم التجديد · الاشتراك رجع فعّال لحد '+nd)
-}
+ toast('اتجدد '+monthLabel(n)+' ✅ · '+amt+' ج · بينتهي '+nd+(wasExpired?' · رجع فعّال':''))}
 async function addSub(){const n=$('#nn').value.trim(),p=normPhone($('#np').value),k=$('#nk').value.trim(),mc=normMac($('#nm').value);
  if(!n||p.length<10||k.length<6)return toast('كمّل البيانات (الكود 6 أرقام على الأقل)');if(mc===null)return toast('الـ MAC لازم 12 حرف/رقم (0-9 و A-F)');
  if(await dbOk(sb.from('subscribers').insert({phone:p,name:n,pin:k,mac:mc,note:$('#nt').value.trim(),distributor_id:isAdmin()&&$('#nd')?$('#nd').value:UID}))){await loadOwner();render()}}
@@ -329,6 +576,7 @@ let dBusy=false;
 async function addDist(){if(dBusy)return;const n=$('#dn').value.trim(),h=$('#de').value.trim(),p=$('#dp').value;if(!n||!h||!p)return toast('اكتب الاسم ورقم الموبايل وكلمة السر');if(handleNorm(h).length<3&&!h.includes('@'))return toast('اكتب رقم موبايل صحيح أو اسم واضح');if(p.length<8)return toast(FERR.weak_password);const e=handleToEmail(h);dBusy=true;const r=await callFn({action:'add',name:n,email:e,password:p});dBusy=false;if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');toast('تمت إضافة الموزع ✅');await loadOwner();render()}
 async function resetDist(id){const p=($('#rp_'+id)||{}).value||'';if(p.length<8)return toast(FERR.weak_password);const r=await callFn({action:'reset',id,password:p});if(r.error)return toast(FERR[r.error]||'حصلت مشكلة');$('#rp_'+id).value='';toast('تم تغيير كلمة السر ✅')}
 async function changePw(){const p=$('#npw').value;if(p.length<8)return toast(FERR.weak_password);const{error}=await sb.auth.updateUser({password:p});if(error)return toast('ماتغيّرتش: '+error.message.slice(0,60));$('#npw').value='';toast('تم تغيير كلمة السر ✅')}
+async function saveBrand(){const el=$('#bn'),v=el?String(el.value||'').trim():'';if(!v)return toast('اكتب اسم الخدمة');const{data,error}=await sb.rpc('owner_set_brand',{p_name:v});if(error)return toast('ماتغيّرش: '+String(error.message||'').slice(0,60));const st=data&&data.status;if(st==='ok'){setBrand(data.brand);render();return toast('اتغيّر ✅')}toast(st==='too_long'?'الاسم طويل (40 حرف كتير)':'ماتغيّرش')}
 function askDelDist(id){delDistId=id;delDistTo=UID||'';delBusy=false;render()}
 function cancelDelDist(){delDistId=null;delDistTo='';delBusy=false;render()}
 function delDistHtml(){if(!delDistId)return'';
@@ -363,8 +611,16 @@ async function doDelDist(){if(delBusy)return;const id=delDistId;if(!id)return;co
 async function toggleDist(id,v){if(await dbOk(sb.from('distributors').update({active:v}).eq('id',id))){await loadOwner();render()}}
 const csv=rows=>'\ufeff'+rows.map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function exportCsv(k){if(k==='subs')dl('subscribers-'+iso(Date.now())+'.csv',csv([['الاسم','الموبايل','الكود السري','MAC','بداية','انتهاء','الأيام المتبقية','الموزع','ملاحظة'],...O.subs.map(s=>[s.name,'="'+s.phone+'"','="'+s.pin+'"',s.mac||'',s.start_date,s.exp_date,left({exp:s.exp_date}),distName(s.distributor_id),s.note||''])]));
- else dl('payments-'+iso(Date.now())+'.csv',csv([['التاريخ','المشترك','الموبايل','الباقة','المبلغ','الكود','الموزع'],...O.reqs.filter(r=>r.status==='approved'&&r.amount!=null).map(r=>[iso(new Date(r.decided_at||r.created_at)),r.subscribers?r.subscribers.name:'','="'+r.phone+'"',plan(r.plan_id).name,r.amount,r.promo_code||'',distName(subDistId(r.phone))])]));toast('اتنزّل الملف ✅')}
+async function exportCsv(k){
+ let L=O.subs;
+ // التصدير لازم يكون كامل حتى لو القايمة المعروضة متحددة
+ if(k==='subs'&&O.cut&&O.cut.subs){try{const all=[];for(let f=0;;f+=1000){const r=await sb.from('subscribers').select('phone,name,pin,mac,note,start_date,exp_date,distributor_id').order('name').range(f,f+999);if(!r.data||!r.data.length)break;all.push(...r.data);if(r.data.length<1000)break}if(all.length)L=all}catch(e){}}
+ if(k==='subs')dl('subscribers-'+iso(Date.now())+'.csv',csv([['الاسم','الموبايل','الكود السري','MAC','بداية','انتهاء','الأيام المتبقية','الموزع','ملاحظة'],...L.map(s=>[s.name,'="'+s.phone+'"','="'+s.pin+'"',s.mac||'',s.start_date,s.exp_date,left({exp:s.exp_date}),distName(s.distributor_id),s.note||''])]));
+ else{let R=O.reqs;
+  if(O.cut&&O.cut.reqs){try{const all=[];for(let f=0;;f+=1000){const r=await sb.from('requests').select('id,phone,plan_id,status,amount,promo_code,created_at,decided_at,subscribers(name)').order('created_at',{ascending:false}).range(f,f+999);if(!r.data||!r.data.length)break;all.push(...r.data);if(r.data.length<1000)break}if(all.length)R=all}catch(e){}}
+  dl('payments-'+iso(Date.now())+'.csv',csv([['التاريخ','المشترك','الموبايل','الباقة','المبلغ','الكود','المرجع','الموزع'],...R.filter(r=>r.status==='approved'&&r.amount!=null).map(r=>[iso(new Date(r.decided_at||r.created_at)),r.subscribers?r.subscribers.name:'','="'+r.phone+'"',plan(r.plan_id).name,r.amount,r.promo_code||'',r.ref||'',distName(subDistId(r.phone))])]));
+ }
+ toast('اتنزّل الملف ✅')}
 // ===== إضافات v6 للمالك: الترتيب · الهدافين · المتصدرين والجوايز · سجل التجديدات · دعوة · بينتهي خلال 3 أيام =====
 const APP_LINK='https://o0mido0.github.io/App/';
 let mView='m',stLg=0,scLg=0,ST={},SC={},LBT=null,PRL=0,lastPending=null;
@@ -408,7 +664,7 @@ async function award(phone,i){const el=$('#aw_'+i),n=parseInt(el&&el.value,10);
  if(await dbOk(sb.from('subscribers').update({exp_date:nd}).eq('phone',phone),'اتمنحت '+n+' يوم ✅')){await loadOwner();render()}}
 function expiringHtml(){const L=O.subs.filter(s=>{const d=left({exp:s.exp_date});return d>=0&&d<=3}).sort((a,b)=>left({exp:a.exp_date})-left({exp:b.exp_date}));
  if(!L.length)return '';
- return `<div class="card"><h3>بينتهي خلال 3 أيام (${L.length})</h3>${L.map(s=>`<div class="req row"><span><b>${esc(s.name)}</b><br><span class="sub">فاضل ${left({exp:s.exp_date})} يوم · ${esc(s.exp_date)}</span></span><a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(s)}">💬 تذكير</a></div>`).join('')}</div>`}
+ return `<div class="card"><h3>بينتهي خلال ٣ أيام (${L.length})</h3>${L.map(s=>{const d=left({exp:s.exp_date});return`<div class="req"><div class="row"><span><b>${esc(s.name)}</b><br><span class="sub">ينتهي ${s.exp_date} · ${d===0?'بينتهي النهاردة':'فاضل '+d+' يوم'}</span></span><span style="text-align:left"><b style="color:var(--o)">${priceForMonths(1)} ج</b><br><span class="sub">تجديد شهر</span></span></div><a class="btn sm wa" style="display:block;text-align:center;margin-top:8px" target="_blank" rel="noopener" href="${waLink(s)}">💬 رسالة تجديد جاهزة</a></div>`}).join('')}<div class="sub" style="margin-top:6px">الرسالة جاهزة باسم الخدمة وتاريخ الانتهاء وسعر الشهر — وإنت اللي بتدوس إرسال.</div></div>`}
 function histHtml(phone){const L=O.reqs.filter(r=>r.phone===phone&&r.status==='approved').sort((a,b)=>new Date(b.decided_at||b.created_at)-new Date(a.decided_at||a.created_at));
  return `<div class="card"><h3>سجل التجديدات</h3>${L.map(r=>`<div class="req"><div class="row"><span>${esc(plan(r.plan_id).name)}<br><span class="sub">${iso(new Date(r.decided_at||r.created_at))}${r.promo_code?' · كود '+esc(r.promo_code):''}${r.ref?' · عملية '+esc(r.ref):''}</span></span><b style="color:var(--g)">${r.amount||reqAmt(r)} ج</b></div>${r.url?`<a href="${r.url}" target="_blank" rel="noopener"><img class="shot" src="${r.url}"></a>`:''}</div>`).join('')||'<p class="sub">مفيش تجديدات مسجّلة للمشترك ده.</p>'}</div>`}
 function editSub(phone){
@@ -422,7 +678,7 @@ function editSub(phone){
  <label>رقم الموبايل</label><input id="e_phone" value="${esc(s.phone)}" dir="ltr" style="text-align:right;background:#f1f5f9;color:#64748b" disabled>
  <p class="sub" style="margin:2px 0 8px">الرقم مش بيتعدل من هنا لأنه مفتاح السجل. لو غلط: احذف المشترك وأضفه من جديد.</p>
  <label>الكود السري (بيتدى للمشترك)</label><input id="e_pin" value="${esc(s.pin||'')}" dir="ltr" inputmode="numeric" style="text-align:right">
- <label>MAC الجهاز (اختياري)</label><input id="e_mac" value="${esc(s.mac||'')}" dir="ltr" placeholder="AA:BB:CC:DD:EE:FF" style="text-align:left;font-family:monospace">
+ <label>MAC الجهاز (اختياري)</label><input id="e_mac" value="${esc(s.mac||'')}" dir="ltr" placeholder="AA:BB:CC:DD:EE:FF" style="text-align:left;font-family:monospace"><button class="sm cpbtn" style="margin-top:0" onclick="copyText(document.getElementById('e_mac').value,'اتنسخ الـ MAC ✅')">📋 نسخ</button>
  <label>ملاحظة خاصة (المشترك مش بيشوفها)</label><input id="e_note" value="${esc(s.note||'')}">
  <div class="row" style="gap:8px"><div style="flex:1"><label>بداية الاشتراك</label><input id="e_start" type="date" value="${s.start_date||''}"></div><div style="flex:1"><label>تاريخ الانتهاء</label><input id="e_exp" type="date" value="${s.exp_date||''}"></div></div>
  ${isAdmin()&&O.dists.length>1?`<label>الموزع المسؤول</label><select id="e_dist">${O.dists.map(d=>`<option value="${d.id}" ${d.id===s.distributor_id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
@@ -471,6 +727,176 @@ async function initOwnerPush(){try{
  await PL.register();
 }catch(e){}}
 
+// ===== نسخة احتياطية واسترجاع على جوجل درايف (كل مستخدم بحساب جوجل بتاعه) =====
+const G_CLIENT_ID='170448664086-jsnje5mgq2ui8hen2jfmg69r6a8qjlui.apps.googleusercontent.com';
+const G_SCOPE='https://www.googleapis.com/auth/drive.file';
+const G_PREFIX='eshterak-backup';
+let G={tok:null,exp:0,acc:null,busy:false,list:null,preview:null,prog:'',err:''};
+function gReset(){G={tok:null,exp:0,acc:null,busy:false,list:null,preview:null,prog:'',err:''}}
+function gErr(e){const m=String((e&&e.message)||e||'');
+ if(/popup|closed|blocked/i.test(m))return 'اتقفلت نافذة جوجل. جرّب تاني وكمّل الموافقة.';
+ if(/disallowed_useragent|webview/i.test(m))return 'جوجل بترفض تسجيل الدخول من جوّه التطبيق. افتح التطبيق من المتصفح (كروم) وجرّب.';
+ if(/access_denied/i.test(m))return 'إنت رفضت الإذن. جرّب تاني ووافق.';
+ if(/invalid_client|unauthorized_client/i.test(m))return 'إعداد جوجل لسه بيتفعّل. استنى شوية وجرّب تاني.';
+ if(/Failed to fetch|NetworkError|load failed/i.test(m))return 'مفيش اتصال بالنت. جرّب تاني.';
+ return m.slice(0,90)||'حصلت مشكلة.'}
+function gLoad(){return new Promise((ok,no)=>{
+ if(window.google&&google.accounts&&google.accounts.oauth2)return ok();
+ const old=document.getElementById('gsi');
+ if(old){old.addEventListener('load',()=>ok());old.addEventListener('error',()=>no(new Error('gis')));return}
+ const s=document.createElement('script');s.id='gsi';s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>ok();s.onerror=()=>no(new Error('gis'));document.head.append(s)})}
+function gConnect(prompt){
+ if(window.google&&google.accounts&&google.accounts.oauth2)return gTokenReq(prompt);
+ return gLoad().then(()=>gTokenReq(prompt))}
+function gTokenReq(prompt){
+ return new Promise((ok,no)=>{
+  let done=false;
+  const c=google.accounts.oauth2.initTokenClient({client_id:G_CLIENT_ID,scope:G_SCOPE,ux_mode:'popup',
+   callback:async r=>{
+    if(done)return;done=true;
+    if(r&&r.error){no(new Error(r.error));return}
+    G.tok=r.access_token;G.exp=Date.now()+(parseInt(r.expires_in,10)||3000)*1000;G.list=null;
+    try{const u=await gFetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)');G.acc=(u.user&&(u.user.emailAddress||u.user.displayName))||'حساب جوجل'}catch(e){G.acc='حساب جوجل'}
+    ok(G.tok)}});
+  try{c.requestAccessToken({prompt:prompt||''})}catch(e){if(!done){done=true;no(e)}}
+ })}
+async function gToken(){if(G.tok&&Date.now()<G.exp-60000)return G.tok;await gConnect('');return G.tok}
+async function gFetch(url,opt){
+ opt=opt||{};
+ const send=async t=>{const h=Object.assign({},opt.headers||{},{Authorization:'Bearer '+t});return fetch(url,Object.assign({},opt,{headers:h}))};
+ let r=await send(await gToken());
+ if(r.status===401){G.tok=null;r=await send(await gToken())}
+ if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(e){}throw new Error(m||('HTTP '+r.status))}
+ if(r.status===204||opt.method==='DELETE')return {};
+ return r.json()}
+function gConnectTap(){if(G.busy)return;G.busy=true;G.err='';render();
+ gConnect('').then(()=>{G.busy=false;G.list=null;render();gList(true)}).catch(e=>{G.busy=false;G.err=gErr(e);render()})}
+function gSwitch(){G.tok=null;G.acc=null;G.list=null;G.err='';gConnectTap()}
+async function gList(force){
+ if(!G.tok||G.busy)return;
+ if(G.list&&!force)return;
+ try{const j=await gFetch('https://www.googleapis.com/drive/v3/files?spaces=drive&pageSize=100&orderBy=createdTime desc&fields=files(id,name,size,createdTime)&q='+encodeURIComponent("trashed=false and name contains '"+G_PREFIX+"'"));
+  G.list=(j.files||[]);G.err=''}catch(e){G.err=gErr(e);G.list=[]}
+ render()}
+function gName(){const d=new Date(),p=n=>String(n).padStart(2,'0');
+ return G_PREFIX+'-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.json'}
+function gClean(o){const r=Object.assign({},o);delete r.url;delete r.subscribers;return r}
+function gClean(o){const r=Object.assign({},o);delete r.url;delete r.subscribers;return r}
+// النسخة بقت من السيرفر: owner_dump بترجّع بيانات المالك ده بس، وowner_restore هي اللي بتكتب.
+// كده مستحيل نسخة تروح لمالك تاني، والملف القديم اللي من غير كود خدمة بيترفض.
+async function gSnapshot(){
+ const r=await sb.rpc('owner_dump');
+ const d=r.data;if(!d)throw new Error('مش قادر يجهّز النسخة');
+ const data={subs:d.subs||[],reqs:d.reqs||[],msgs:d.msgs||[],plans:d.plans||[],codes:d.codes||[],dists:d.dists||[],settings:d.settings||null};
+ return {app:'eshterak-owner',v:2,owner_code:d.owner_code,kind:d.kind||'full',at:new Date().toISOString(),
+  who:{id:UID,name:(P&&P.name)||'',admin:(d.kind||'full')==='full'},
+  counts:{subs:data.subs.length,reqs:data.reqs.length,plans:data.plans.length,codes:data.codes.length,msgs:data.msgs.length,dists:data.dists.length},
+  data:data}}
+function gName(){const d=new Date(),p=n=>String(n).padStart(2,'0');
+ return G_PREFIX+'-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.json'}
+async function doBackup(){
+ if(!P||G.busy)return;
+ if(!G.tok){gConnectTap();return}
+ G.busy=true;G.err='';G.prog='بيجهّز النسخة...';render();
+ try{
+  const snap=await gSnapshot(),txt=JSON.stringify(snap);
+  G.prog='بيرفع على درايف...';render();
+  const fd=new FormData();
+  fd.append('metadata',new Blob([JSON.stringify({name:gName(),mimeType:'application/json'})],{type:'application/json'}));
+  fd.append('file',new Blob([txt],{type:'application/json'}));
+  await gFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size',{method:'POST',body:fd});
+  G.busy=false;G.prog='';G.list=null;render();await gList(true);
+  toast('اتعملت النسخة على درايف ✅')
+ }catch(e){G.busy=false;G.prog='';render();toast('النسخة ماعملتش: '+gErr(e))}}
+// تحويل الملف (الجديد أو القديم) للشكل اللي owner_restore بتفهمه
+function gToServer(snap){
+ const D=snap.data||{};
+ return {owner_code:snap.owner_code||null,kind:snap.kind||'full',
+  subs:(D.subs||[]).map(x=>({phone:x.phone,name:x.name,pin:x.pin,start_date:x.start_date,exp_date:x.exp_date,mac:x.mac,note:x.note,distributor_id:x.distributor_id,fav_team:x.fav_team})),
+  reqs:(D.reqs||[]).map(x=>({phone:x.phone,plan_id:x.plan_id,ref:x.ref,img_path:x.img_path,status:x.status,amount:x.amount,decided_at:x.decided_at,created_at:x.created_at,promo_code:x.promo_code,promo_percent:x.promo_percent})),
+  plans:D.plans||[],codes:D.codes||[],settings:D.settings||D.set||null}}
+async function gPick(id){
+ if(G.busy)return;
+ G.busy=true;G.err='';G.prog='بيقرأ النسخة من درايف...';render();
+ try{
+  const snap=await gFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media');
+  if(!snap||snap.app!=='eshterak-owner'||!snap.data)throw new Error('الملف ده مش نسخة من التطبيق');
+  const payload=gToServer(snap);
+  const r=await sb.rpc('owner_restore',{p:payload,p_dry:true});
+  if(r.error)throw new Error(String(r.error.message||'').slice(0,80));
+  const res=r.data||{};
+  if(res.status==='legacy_refused')throw new Error('النسخة دي قديمة ومن غير كود الخدمة، فمش بتتقبل هنا. لو هي نسختك إنت كلّم الدعم.');
+  if(res.status==='other_owner')throw new Error('النسخة دي بتاعة خدمة تانية ومش بتتقبل.');
+  if(res.status==='no_owner')throw new Error('الحساب ده مش مربوط بخدمة.');
+  G.busy=false;G.prog='';G.preview={snap:snap,res:res,payload:payload,id:id};render();gConfirm()
+ }catch(e){G.busy=false;G.prog='';render();toast('مش قادر يقرأ النسخة: '+gErr(e))}}
+function gClosePrev(){G.preview=null;const o=document.getElementById('gov');if(o)o.remove()}
+function gConfirm(){
+ const pv=G.preview;if(!pv)return;
+ const o0=document.getElementById('gov');if(o0)o0.remove();
+ const sn=pv.snap,res=pv.res||{},full=sn.kind==='full';
+ const fmt=sn.at?new Date(sn.at).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'';
+ const tot=(res.new||0)+(res.updated||0)+(res.reqs||0)+(res.plans||0)+(res.codes||0);
+ const ov=document.createElement('div');ov.id='gov';
+ ov.style.cssText='position:fixed;inset:0;background:#0007;z-index:40;overflow:auto;padding:14px';
+ ov.innerHTML='<div style="background:#fff;border-radius:16px;padding:14px;max-width:520px;margin:14px auto">'
+ +'<div class="row"><h3>استرجاع النسخة</h3><button class="sm sec" onclick="gClosePrev()">إلغاء</button></div>'
+ +'<p class="sub" style="margin:6px 0 10px">'+esc((sn.who&&sn.who.name)||'')+' · '+esc(fmt)+(full?' · نسخة كاملة':' · نسخة موزع')+'</p>'
+ +'<div class="note" style="background:#fef3c7;color:#78350f">هيتكتب فوق البيانات الحالية اللي تحت. مفيش حذف: أي حاجة موجودة ومش في النسخة هتفضل زي ما هي.</div>'
+ +(tot?('<div class="card" style="box-shadow:none;border:1px solid #e2e8f0"><h3>هيتغيّر إيه</h3>'
+  +'<div class="sub">مشتركين جداد: <b>'+(res.new||0)+'</b> · هيتعدّلوا: <b>'+(res.updated||0)+'</b></div>'
+  +(res.reqs?'<div class="sub" style="margin-top:6px">تجديدات هتتضاف للسجل: <b>'+res.reqs+'</b></div>':'')
+  +(res.plans?'<div class="sub" style="margin-top:6px">باقات هتتعدّل: <b>'+res.plans+'</b></div>':'')
+  +(res.codes?'<div class="sub" style="margin-top:6px">أكواد خصم: <b>'+res.codes+'</b></div>':'')
+  +(sn.data&&sn.data.settings?'<div class="sub" style="margin-top:6px">الإعدادات هتتحدّث من النسخة</div>':'')
+  +'</div>'):'<div class="note">مفيش أي فرق بين النسخة والبيانات الحالية. مفيش حاجة هتتغيّر.</div>')
+ +(res.skipped?'<div class="note">اتجاهل '+res.skipped+' سطر مش بتاعك (مشتركين أو تجديدات موزعين تانيين).</div>':'')
+ +(full?'':'<div class="note">نسخة موزع: بتسترجع المشتركين والتجديدات بس، ومش بتلمس الباقات ولا الإعدادات.</div>')
+ +'<div class="row" style="margin-top:12px"><button class="sm" style="flex:1" onclick="gApply()">'+(tot?'أيوه، استرجع':'تمام')+'</button><button class="sm sec" style="flex:1" onclick="gClosePrev()">إلغاء</button></div>'
+ +'</div>';
+ ov.onclick=e=>{if(e.target===ov)gClosePrev()};
+ document.body.append(ov)}
+async function gApply(){
+ const pv=G.preview;if(!pv||G.busy)return;
+ gClosePrev();G.busy=true;G.err='';G.prog='بيسترجع...';render();
+ try{
+  const r=await sb.rpc('owner_restore',{p:pv.payload});
+  G.busy=false;G.prog='';
+  if(r.error){render();return toast('الاسترجاع ماعملش: '+String(r.error.message||'').slice(0,70))}
+  const d=r.data||{};
+  if(d.status!=='ok'){render();return toast(d.status==='legacy_refused'?'النسخة دي قديمة ومش بتتقبل هنا':d.status==='other_owner'?'النسخة دي بتاعة خدمة تانية':'الاسترجاع مرفوض')}
+  await loadOwner();P=O.dists.find(x=>x.id===UID)||P;render();
+  toast('تم الاسترجاع ✅ جديد '+(d.new||0)+' · اتعدّل '+(d.updated||0)+' · تجديدات '+(d.reqs||0)+((d.skipped?' · اتجاهل '+d.skipped:'')))
+ }catch(e){G.busy=false;G.prog='';render();toast('الاسترجاع وقف: '+gErr(e))}}
+function gDel(id){
+ if(!confirm('تمسح النسخة دي من درايف نهائي؟'))return;
+ G.busy=true;G.prog='بيمسح النسخة...';render();
+ gFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id),{method:'DELETE'}).then(()=>{
+  G.busy=false;G.prog='';G.list=null;render();gList(true);toast('اتمسحت ✅')
+ }).catch(e=>{G.busy=false;G.prog='';render();toast('ماتمسحتش: '+gErr(e))})}
+function gSize(b){const n=+b||0;return n>1048576?(n/1048576).toFixed(1)+' ميجا':n>1024?Math.round(n/1024)+' كيلو':n+' بايت'}
+function backupHtml(){
+ if(!G.tok&&!(window.google&&google.accounts&&google.accounts.oauth2))gLoad().catch(()=>{});
+ if(G.tok&&!G.busy&&G.list===null)gList(false);
+ const full=isAdmin();
+ let b='<div class="card"><h3>☁️ نسخة احتياطية على جوجل درايف</h3>'
+ +'<p class="sub">'+(full?'بتحفظ كل حاجة: المشتركين، التجديدات، الباقات، بيانات الدفع، الإعلان، المباريات اليدوية، أكواد الخصم، والرسائل.':'بتحفظ مشتركينك وتجديداتهم بس — مش بتشوف ولا بترجّع بيانات المالك ولا موزعين تانيين.')+'</p>'
+ +'<div class="req row" style="margin-top:8px"><span><b>حساب جوجل</b><br><span class="sub" dir="ltr" style="display:block;text-align:right">'+(G.tok?esc(G.acc||'متوصّل'):'مش متوصّل')+'</span></span>'
+ +(G.tok?'<button class="sm sec" onclick="gSwitch()">تغيير الحساب</button>':'<button class="sm" onclick="gConnectTap()">ربط جوجل درايف</button>')+'</div>'
+ +'<p class="sub" style="margin-top:6px">كل مستخدم بيوافق على حسابه هو، والنسخ بتتكتب في الـ Drive بتاعه هو. التطبيق بيشوف الملفات اللي هو أنشأها بس.</p>'
+ +(G.err?'<div class="note" style="background:#fee2e2;color:#991b1b">'+esc(G.err)+'</div>':'')
+ +(G.busy?'<div class="note">'+esc(G.prog||'بيشتغل...')+'</div>':'')
+ +(G.tok?'<button style="margin-top:10px" onclick="doBackup()" '+(G.busy?'disabled':'')+'>⬆️ اعمل نسخة دلوقتي</button>':'')
+ +'</div>';
+ b+='<div class="card"><h3>النسخ على درايف</h3>';
+ if(!G.tok)b+='<p class="sub">اربط حساب جوجل الأول عشان تشوف النسخ القديمة أو تعمل نسخة جديدة.</p>';
+ else if(G.list===null)b+='<p class="sub">بيدوّر على النسخ...</p>';
+ else if(!G.list.length)b+='<p class="sub">لسه مفيش نسخ. دوس "اعمل نسخة دلوقتي".</p>';
+ else b+=G.list.map(f=>'<div class="req"><div class="row"><span><b dir="ltr" style="display:block;text-align:right">'+esc(String(f.name||'').replace(G_PREFIX+'-','').replace('.json',''))+'</b><span class="sub">'+esc(f.createdTime?new Date(f.createdTime).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'')+' · '+gSize(f.size)+'</span></span>'
+  +'<span><button class="sm" onclick="gPick(\''+f.id+'\')">استرجاع</button> <button class="sm red" onclick="gDel(\''+f.id+'\')">🗑</button></span></div></div>').join('');
+ b+='<div class="note">الاسترجاع بيعرضلك الأول إيه اللي هيتغيّر، ومابيمسحش أي مشترك أو بيانات موجودة مش في النسخة. النسخة بتتكتب في درايفك في فولدر مخفي للتطبيق.</div></div>';
+ return b}
+
 let tick=0;setInterval(async()=>{if(document.hidden)return;tick++;if(mode==='owner'&&!keepIn()&&Date.now()-lastAct>IDLE){await go('out');toast('اتسجّل خروجك لعدم النشاط');return}
  if(false){}
  else if(mode==='owner'&&tick%3===0){await loadMsgs();if(tab==='chat'){if(chatWith){updBubbles();markSeen(chatWith)}else render()}refreshBadge();const n=unreadN();if(lastUn!==null&&n>lastUn)bigNote('رسالة جديدة من مشترك',()=>go('chat'));lastUn=n;const np=O.reqs.filter(r=>r.status==='pending').length;if(lastPending!==null&&np>lastPending)bigNote('طلب تجديد جديد',()=>{ownerTab='reqs';render()});lastPending=np}
@@ -478,7 +904,12 @@ let tick=0;setInterval(async()=>{if(document.hidden)return;tick++;if(mode==='own
 function render(){const a=$('#app');if(mode!=='sub'&&mode!=='owner'){a.innerHTML=loginScreen();return}
  a.innerHTML=tab==='chat'?(mode==='owner'?ownerChat():subChat()):tab==='matches'?matchesScreen():mode==='owner'?ownerScreen():tab==='renew'?renewScreen():subScreen();
  const cm=$('#cm');if(cm)cm.scrollTop=cm.scrollHeight}
-(async()=>{const{data}=await sb.auth.getSession();const la=+localStorage.getItem('lastAct')||0;if(data.session&&!keepIn()&&Date.now()-la>IDLE){await sb.auth.signOut()}else if(data.session&&await startOwner()){mode='owner';tab='owner';lastUn=unreadN()}render()})();
+(async()=>{
+ try{const{data:ps}=await sb.rpc('portal_status',{p_owner:OWNER_CODE});if(ps&&ps.ok){INVITE_ON=!!ps.invite;if(ps.brand)setBrand(ps.brand)}}catch(e){}
+ const{data}=await sb.auth.getSession();const la=+localStorage.getItem('lastAct')||0;
+ if(data.session&&!keepIn()&&Date.now()-la>IDLE){await sb.auth.signOut()}
+ else if(data.session){const st=await startOwner();if(st==='ok'){mode='owner';tab='owner';lastUn=unreadN()}else{await sb.auth.signOut();msg=st==='revoked'?'اشتراكك في الخدمة موقوف. كلّم الدعم.':st==='inactive'?'حسابك متوقف. كلّم الدعم.':''}}
+ render()})();
 
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
